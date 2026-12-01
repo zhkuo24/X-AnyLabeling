@@ -7,6 +7,7 @@ on:
       - "anylabeling/**"
       - "rust/**"
       - "packaging/pyinstaller/**"
+      - "packaging/public_keys.env"
       - "scripts/build_executable.sh"
       - "scripts/build_secure_executable.sh"
       - "scripts/release_names.py"
@@ -126,10 +127,20 @@ jobs:
             export XAL_MASTER_PK_B64="${SECRET_MASTER_PK_B64}"
             export XAL_SIGN_KID="${SECRET_SIGN_KID:-sign-2026}"
             export XAL_SIGN_PK_B64="${SECRET_SIGN_PK_B64}"
-            echo "mode=production" >> "$GITHUB_OUTPUT"
-            echo "Using production public keys from GitHub Secrets."
+            echo "Building PRODUCTION secure package with public keys from GitHub Secrets."
+          elif [ -f "packaging/public_keys.env" ]; then
+            while IFS='=' read -r k v; do
+              k=$(printf '%s' "$k" | tr -d '\r')
+              v=$(printf '%s' "$v" | tr -d '\r')
+              case "$k" in
+                XAL_MASTER_KID|XAL_MASTER_PK_B64|XAL_SIGN_KID|XAL_SIGN_PK_B64)
+                  export "$k=$v"
+                  ;;
+              esac
+            done < packaging/public_keys.env
+            echo "Building PRODUCTION secure package with public keys from packaging/public_keys.env (master_kid=${XAL_MASTER_KID}, sign_kid=${XAL_SIGN_KID})."
           else
-            echo "Secrets XAL_MASTER_PK_B64 / XAL_SIGN_PK_B64 not configured; building dev-preview secure package."
+            echo "No production public keys configured; building dev-preview secure package."
             export XAL_ALLOW_DEV_KEYS=1
           fi
           bash scripts/build_secure_executable.sh win-cpu
@@ -209,9 +220,20 @@ jobs:
             export XAL_MASTER_PK_B64="${SECRET_MASTER_PK_B64}"
             export XAL_SIGN_KID="${SECRET_SIGN_KID:-sign-2026}"
             export XAL_SIGN_PK_B64="${SECRET_SIGN_PK_B64}"
-            echo "Using production public keys from GitHub Secrets."
+            echo "Building PRODUCTION secure package with public keys from GitHub Secrets."
+          elif [ -f "packaging/public_keys.env" ]; then
+            while IFS='=' read -r k v; do
+              k=$(printf '%s' "$k" | tr -d '\r')
+              v=$(printf '%s' "$v" | tr -d '\r')
+              case "$k" in
+                XAL_MASTER_KID|XAL_MASTER_PK_B64|XAL_SIGN_KID|XAL_SIGN_PK_B64)
+                  export "$k=$v"
+                  ;;
+              esac
+            done < packaging/public_keys.env
+            echo "Building PRODUCTION secure package with public keys from packaging/public_keys.env (master_kid=${XAL_MASTER_KID}, sign_kid=${XAL_SIGN_KID})."
           else
-            echo "Secrets XAL_MASTER_PK_B64 / XAL_SIGN_PK_B64 not configured; building dev-preview secure package."
+            echo "No production public keys configured; building dev-preview secure package."
             export XAL_ALLOW_DEV_KEYS=1
           fi
           bash scripts/build_secure_executable.sh macos
