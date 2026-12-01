@@ -53,11 +53,18 @@ jobs:
       - name: Install Python dependencies & build xal_crypto
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1 libegl1 libxkbcommon0 libdbus-1-3
+          sudo apt-get install -y \
+            libgl1 libegl1 libfontconfig1 libfreetype6 \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
+            libdbus-1-3 libx11-xcb1 libpulse0 libnss3 libnspr4 \
+            libgbm1 libdrm2 libxcomposite1 libxdamage1 libxfixes3 \
+            libxrandr2 libxshmfence1 libasound2-dev libcups2-dev \
+            libatk1.0-dev libatk-bridge2.0-dev
           python -m pip install --upgrade pip
           python -m pip install -e ".[cpu]" pytest maturin
           maturin build --release --manifest-path rust/xal-crypto-py/Cargo.toml --interpreter python --out dist-wheels
           python -m pip install --force-reinstall --no-deps dist-wheels/xal_crypto-*.whl
+          python -c "import xal_crypto, anylabeling.views.labeling.label_file; print('Imports OK')"
 
       - name: Run annotation, encryption, and security tests
         run: >-

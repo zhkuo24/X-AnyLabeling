@@ -19,16 +19,19 @@ fi
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 ROOT_DIR=$(cd "${SCRIPT_DIR}/.." && pwd)
 BUILD_PROFILE="${ROOT_DIR}/anylabeling/build_profile.py"
-BACKUP_PROFILE=$(mktemp)
+BACKUP_PROFILE="${ROOT_DIR}/.build_profile.py.bak"
+WHEEL_DIR_REL="build_xal_wheels"
+WHEEL_DIR="${ROOT_DIR}/${WHEEL_DIR_REL}"
 
 cp "${BUILD_PROFILE}" "${BACKUP_PROFILE}"
-restore_profile() {
+cleanup() {
     if [ -f "${BACKUP_PROFILE}" ]; then
         cp "${BACKUP_PROFILE}" "${BUILD_PROFILE}"
         rm -f "${BACKUP_PROFILE}"
     fi
+    rm -rf "${WHEEL_DIR}"
 }
-trap restore_profile EXIT
+trap cleanup EXIT
 
 PYTHON_BIN="python"
 if ! command -v python >/dev/null 2>&1; then
@@ -41,15 +44,18 @@ if [ "${XAL_ALLOW_DEV_KEYS:-0}" != "1" ]; then
 fi
 
 echo "==> Building native xal_crypto extension (${MATURIN_FEATURES[*]:-dev})..."
-WHEEL_DIR=$(mktemp -d)
-trap 'rm -rf "${WHEEL_DIR}"; restore_profile' EXIT
+rm -rf "${WHEEL_DIR}"
+mkdir -p "${WHEEL_DIR}"
 
-maturin build \
-    --release \
-    --manifest-path "${ROOT_DIR}/rust/xal-crypto-py/Cargo.toml" \
-    --interpreter "${PYTHON_BIN}" \
-    --out "${WHEEL_DIR}" \
-    "${MATURIN_FEATURES[@]}"
+(
+    cd "${ROOT_DIR}"
+    maturin build \
+        --release \
+        --manifest-path rust/xal-crypto-py/Cargo.toml \
+        --interpreter "${PYTHON_BIN}" \
+        --out "${WHEEL_DIR_REL}" \
+        ${MATURIN_FEATURES[@]+"${MATURIN_FEATURES[@]}"}
+)
 
 "${PYTHON_BIN}" -m pip install --force-reinstall --no-deps "${WHEEL_DIR}"/xal_crypto-*.whl
 
