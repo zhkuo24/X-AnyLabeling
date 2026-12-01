@@ -76,6 +76,12 @@ class ExportThread(QThread):
 
 
 def _check_filename_exist(self):
+    from anylabeling.build_profile import is_secure_build
+
+    if is_secure_build():
+        logger.warning("Export is disabled in secure encrypted builds.")
+        return False
+
     if not self.may_continue():
         return False
 

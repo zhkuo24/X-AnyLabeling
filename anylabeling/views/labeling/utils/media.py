@@ -15,6 +15,7 @@ PRESERVED_SIDECAR_EXTENSIONS = frozenset(
         ".jsonl",
         ".npy",
         ".txt",
+        ".xenc",
         ".xml",
         ".yaml",
         ".yml",

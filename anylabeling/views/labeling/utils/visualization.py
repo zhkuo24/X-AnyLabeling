@@ -530,12 +530,13 @@ def _prepare_current_shapes(self, options):
 
 
 def _load_shapes_for_image(self, image_file, options):
+    from anylabeling.views.labeling import label_io
+
     label_file = _label_file_for_image(self, image_file)
     if not osp.exists(label_file):
         return []
 
-    with io_open(label_file, "r") as f:
-        data = json.load(f)
+    data = label_io.load_label_data(label_file)
 
     shapes = []
     for shape_data in data.get("shapes", []):
@@ -684,10 +685,9 @@ def _get_label_rgb(self, label):
 
 
 def _label_file_for_image(self, image_file):
-    label_dir = self.output_dir or osp.dirname(image_file)
-    return osp.join(
-        label_dir, osp.splitext(osp.basename(image_file))[0] + ".json"
-    )
+    from anylabeling.views.labeling import label_io
+
+    return label_io.resolve_label_path(image_file, self.output_dir)
 
 
 def _load_qimage(image_file):

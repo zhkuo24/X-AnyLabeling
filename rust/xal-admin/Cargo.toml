@@ -1,0 +1,20 @@
+[package]
+name = "xal-admin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "xal-admin"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+rayon.workspace = true
+rpassword.workspace = true
+serde_json.workspace = true
+walkdir.workspace = true
+x25519-dalek.workspace = true
+xal-crypto-core = { path = "../xal-crypto-core" }

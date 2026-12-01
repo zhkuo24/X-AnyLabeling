@@ -264,14 +264,11 @@ class ShapeModifyDialog(QDialog):
             if i >= len(self.image_file_list):
                 break
 
-            image_file = self.image_file_list[i]
-            label_dir = os.path.dirname(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
+            from anylabeling.views.labeling import label_io
 
-            filename = os.path.basename(image_file)
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            image_file = self.image_file_list[i]
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
 
             if os.path.exists(label_file):
@@ -322,11 +319,10 @@ class ShapeModifyDialog(QDialog):
                     save_file = os.path.join(save_path, image_name)
                     shutil.move(image_file, save_file)
 
-                    label_dir = os.path.dirname(image_file)
-                    if self.parent.output_dir:
-                        label_dir = self.parent.output_dir
-                    label_file = os.path.join(
-                        label_dir, os.path.splitext(image_name)[0] + ".json"
+                    from anylabeling.views.labeling import label_io
+
+                    label_file = label_io.resolve_label_path(
+                        image_file, self.parent.output_dir
                     )
 
                     if os.path.exists(label_file):
@@ -436,20 +432,16 @@ class ShapeModifyDialog(QDialog):
             if i >= len(self.image_file_list):
                 break
 
-            image_file = self.image_file_list[i]
-            label_dir = os.path.dirname(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
+            from anylabeling.views.labeling import label_io
 
-            filename = os.path.basename(image_file)
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            image_file = self.image_file_list[i]
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
 
             if os.path.exists(label_file):
                 try:
-                    with open(label_file, "r", encoding="utf-8") as f:
-                        data = json.load(f)
+                    data = label_io.load_label_data(label_file)
 
                     all_shapes = data.get("shapes", [])
                     if not all_shapes:
@@ -481,8 +473,7 @@ class ShapeModifyDialog(QDialog):
                         ]
                         removed_count += len(shapes_to_remove)
                         data["shapes"] = filtered_shapes
-                        with open(label_file, "w", encoding="utf-8") as f:
-                            json.dump(data, f, indent=2, ensure_ascii=False)
+                        label_io.save_label_data(label_file, data)
 
                 except Exception as e:
                     logger.error(f"Error processing {label_file}: {e}")
@@ -540,14 +531,11 @@ class ShapeModifyDialog(QDialog):
             if i >= len(self.image_file_list):
                 break
 
-            image_file = self.image_file_list[i]
-            label_dir = os.path.dirname(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
+            from anylabeling.views.labeling import label_io
 
-            filename = os.path.basename(image_file)
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            image_file = self.image_file_list[i]
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
 
             if not os.path.exists(image_file):
@@ -564,10 +552,10 @@ class ShapeModifyDialog(QDialog):
             image_width = image.width()
             image_height = image.height()
 
+            filename = os.path.basename(image_file)
             if os.path.exists(label_file):
                 try:
-                    with open(label_file, "r", encoding="utf-8") as f:
-                        data = json.load(f)
+                    data = label_io.load_label_data(label_file)
                 except Exception as e:
                     logger.error(f"Error reading {label_file}: {e}")
                     processed += 1
@@ -607,8 +595,7 @@ class ShapeModifyDialog(QDialog):
                         data["shapes"].append(selected_shape.to_dict())
                         added_count += 1
 
-                with open(label_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
+                label_io.save_label_data(label_file, data)
 
                 item = self.parent.file_list_widget.item(i)
                 if item:

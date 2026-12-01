@@ -228,19 +228,17 @@ class OverviewDialog(QtWidgets.QDialog):
             start_index = self.start_index
         if end_index == -1:
             end_index = self.end_index
+        from anylabeling.views.labeling import label_io
+
         for i, image_file in enumerate(self.image_file_list):
             if i < start_index - 1 or i > end_index - 1:
                 continue
-            label_dir, filename = os.path.split(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
             if not os.path.exists(label_file):
                 continue
-            with open(label_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(label_file)
             filename = data["imagePath"]
             shapes = data.get("shapes", [])
             for shape in shapes:

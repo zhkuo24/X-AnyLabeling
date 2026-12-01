@@ -362,12 +362,11 @@ class GroupIDModifyDialog(QtWidgets.QDialog):
 
     def get_shape_file_list(self):
         shape_file_list = []
+        from anylabeling.views.labeling import label_io
+
         for image_file in self.image_file_list:
-            label_dir, filename = os.path.split(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
             if os.path.exists(label_file):
                 shape_file_list.append(label_file)
@@ -379,12 +378,12 @@ class GroupIDModifyDialog(QtWidgets.QDialog):
         Returns:
             list: A list of group IDs.
         """
+        from anylabeling.views.labeling import label_io
 
         gid_info = set()
 
         for shape_file in self.shape_list:
-            with open(shape_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(shape_file)
 
             shapes = data.get("shapes", [])
             for shape in shapes:
@@ -688,19 +687,17 @@ class GroupIDModifyDialog(QtWidgets.QDialog):
                 start_index = self.start_index
             if end_index == -1:
                 end_index = self.end_index
+            from anylabeling.views.labeling import label_io
+
             for i, image_file in enumerate(self.image_file_list):
                 if i < start_index - 1 or i > end_index - 1:
                     continue
-                label_dir, filename = os.path.split(image_file)
-                if self.parent.output_dir:
-                    label_dir = self.parent.output_dir
-                label_file = os.path.join(
-                    label_dir, os.path.splitext(filename)[0] + ".json"
+                label_file = label_io.resolve_label_path(
+                    image_file, self.parent.output_dir
                 )
                 if not os.path.exists(label_file):
                     continue
-                with open(label_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                data = label_io.load_label_data(label_file)
 
                 src_shapes, dst_shapes = data["shapes"], []
                 for shape in reversed(src_shapes):
@@ -717,8 +714,7 @@ class GroupIDModifyDialog(QtWidgets.QDialog):
                     dst_shapes.append(shape)
                 data["shapes"] = dst_shapes
 
-                with open(label_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
+                label_io.save_label_data(label_file, data)
 
             return True
 
@@ -1128,19 +1124,17 @@ class LabelModifyDialog(QtWidgets.QDialog):
                 start_index = self.start_index
             if end_index == -1:
                 end_index = self.end_index
+            from anylabeling.views.labeling import label_io
+
             for i, image_file in enumerate(self.image_file_list):
                 if i < start_index - 1 or i > end_index - 1:
                     continue
-                label_dir, filename = os.path.split(image_file)
-                if self.parent.output_dir:
-                    label_dir = self.parent.output_dir
-                label_file = os.path.join(
-                    label_dir, os.path.splitext(filename)[0] + ".json"
+                label_file = label_io.resolve_label_path(
+                    image_file, self.parent.output_dir
                 )
                 if not os.path.exists(label_file):
                     continue
-                with open(label_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                data = label_io.load_label_data(label_file)
                 src_shapes, dst_shapes = data["shapes"], []
                 for shape in src_shapes:
                     label = shape["label"]
@@ -1152,27 +1146,24 @@ class LabelModifyDialog(QtWidgets.QDialog):
                         shape["label"] = self.parent.label_info[label]["value"]
                     dst_shapes.append(shape)
                 data["shapes"] = dst_shapes
-                with open(label_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
+                label_io.save_label_data(label_file, data)
             return True
         except Exception as e:
             logger.error(f"Error occurred while updating labels: {e}")
             return False
 
     def init_label_info(self):
+        from anylabeling.views.labeling import label_io
+
         classes = set()
 
         for image_file in self.image_file_list:
-            label_dir, filename = os.path.split(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+            label_file = label_io.resolve_label_path(
+                image_file, self.parent.output_dir
             )
             if not os.path.exists(label_file):
                 continue
-            with open(label_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(label_file)
             shapes = data.get("shapes", [])
             for shape in shapes:
                 label = shape["label"]

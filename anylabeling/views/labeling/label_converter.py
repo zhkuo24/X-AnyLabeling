@@ -491,11 +491,20 @@ class LabelConverter:
         ensure_ascii: bool = False,
         encoding: str = "utf-8",
     ) -> None:
+        from anylabeling.views.labeling import label_io
+
+        if label_io.is_secure_build() and label_io.is_label_file(file_path):
+            label_io.save_label_data(file_path, data)
+            return
         with open(file_path, "w", encoding=encoding) as f:
             json.dump(data, f, indent=indent, ensure_ascii=ensure_ascii)
 
     @staticmethod
     def read_json(file_path: str, encoding: str = "utf-8") -> Dict[str, Any]:
+        from anylabeling.views.labeling import label_io
+
+        if label_io.is_secure_build() and label_io.is_label_file(file_path):
+            return label_io.load_label_data(file_path)
         with open(file_path, "r", encoding=encoding) as f:
             return json.load(f)
 
@@ -927,9 +936,10 @@ class LabelConverter:
             self.custom_data["imageHeight"] = dic_info["imageHeight"]
             self.custom_data["imageWidth"] = dic_info["imageWidth"]
 
-            output_file = osp.join(
-                output_dir_path,
-                osp.splitext(dic_info["imagePath"])[0] + ".json",
+            from anylabeling.views.labeling import label_io
+
+            output_file = label_io.resolve_label_path(
+                dic_info["imagePath"], output_dir_path
             )
             self.save_json(self.custom_data, output_file)
 
@@ -1053,9 +1063,9 @@ class LabelConverter:
             self.custom_data["imageHeight"] = imageHeight
             self.custom_data["shapes"] = shapes
 
-            output_file = osp.join(
-                output_path, osp.splitext(file_name)[0] + ".json"
-            )
+            from anylabeling.views.labeling import label_io
+
+            output_file = label_io.resolve_label_path(file_name, output_path)
             self.save_json(self.custom_data, output_file)
 
     def odvg_to_custom(self, input_file, output_path):
@@ -1089,8 +1099,10 @@ class LabelConverter:
             self.custom_data["imageHeight"] = data["height"]
             self.custom_data["imageWidth"] = data["width"]
             self.custom_data["shapes"] = shapes
-            output_file = osp.join(
-                output_path, osp.splitext(data["filename"])[0] + ".json"
+            from anylabeling.views.labeling import label_io
+
+            output_file = label_io.resolve_label_path(
+                data["filename"], output_path
             )
             self.save_json(self.custom_data, output_file)
 
@@ -1193,9 +1205,9 @@ class LabelConverter:
                 }
                 shapes.append(shape)
             self.custom_data["shapes"] = shapes
-            output_file = osp.join(
-                output_path, osp.splitext(filename)[0] + ".json"
-            )
+            from anylabeling.views.labeling import label_io
+
+            output_file = label_io.resolve_label_path(filename, output_path)
             self.save_json(self.custom_data, output_file)
 
     def vlm_r1_ovd_to_custom(self, input_data, output_file, image_file):

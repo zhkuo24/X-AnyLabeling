@@ -439,7 +439,9 @@ class Model(QObject):
     @staticmethod
     def load_image_from_filename(filename):
         """Load image from labeling file and return image data and image path."""
-        label_file = os.path.splitext(filename)[0] + ".json"
+        from anylabeling.views.labeling import label_io
+
+        label_file = label_io.resolve_label_path(filename)
         if QFile.exists(label_file) and LabelFile.is_label_file(label_file):
             try:
                 label_file = LabelFile(label_file)

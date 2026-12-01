@@ -145,22 +145,23 @@ def get_image_size(image_path):
 
 def load_existing_shapes(image_file):
     """
-    Loads existing shapes from the JSON file for skip detection.
+    Loads existing shapes from the label file for skip detection.
 
     Args:
         image_file (str): The path to the image file.
 
     Returns:
-        list: A list of Shape objects loaded from the JSON file, or None if
+        list: A list of Shape objects loaded from the label file, or None if
               the file does not exist or contains no shapes.
     """
-    label_file = osp.splitext(image_file)[0] + ".json"
+    from anylabeling.views.labeling import label_io
+
+    label_file = label_io.resolve_label_path(image_file)
     if not osp.exists(label_file):
         return None
 
     try:
-        with io_open(label_file, "r") as f:
-            data = json.load(f)
+        data = label_io.load_label_data(label_file)
 
         shapes = data.get("shapes", [])
         if not shapes:
@@ -238,10 +239,10 @@ def _reset_auto_labeling_tracker(self):
 
 
 def save_auto_labeling_result(self, image_file, auto_labeling_result):
+    from anylabeling.views.labeling import label_io
+
     try:
-        label_file = osp.splitext(image_file)[0] + ".json"
-        if self.output_dir:
-            label_file = osp.join(self.output_dir, osp.basename(label_file))
+        label_file = label_io.resolve_label_path(image_file, self.output_dir)
 
         if auto_labeling_result is None:
             new_shapes = []
@@ -255,8 +256,7 @@ def save_auto_labeling_result(self, image_file, auto_labeling_result):
             replace = auto_labeling_result.replace
 
         if osp.exists(label_file):
-            with io_open(label_file, "r") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(label_file)
 
             if replace:
                 data["shapes"] = new_shapes
@@ -289,8 +289,7 @@ def save_auto_labeling_result(self, image_file, auto_labeling_result):
                 "description": new_description,
             }
 
-        with io_open(label_file, "w") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        label_io.save_label_data(label_file, data)
 
     except Exception as e:
         logger.error(

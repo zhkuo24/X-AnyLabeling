@@ -1,6 +1,7 @@
 # -*- mode: python -*-
 # vim: ft=python
 
+import importlib.util
 import os
 import re
 
@@ -51,7 +52,7 @@ a = Analysis(
         'matplotlib.backends.backend_agg',
         'matplotlib.font_manager',
         'matplotlib.mathtext',
-    ],
+    ] + (['xal_crypto'] if importlib.util.find_spec('xal_crypto') is not None else []),
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

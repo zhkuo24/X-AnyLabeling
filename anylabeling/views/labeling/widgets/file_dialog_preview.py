@@ -2,7 +2,8 @@ import json
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from .. import utils
+from ....build_profile import is_secure_build
+from .. import label_io, utils
 from ..label_file import LabelFile
 
 
@@ -50,6 +51,33 @@ class FileDialogPreview(QtWidgets.QFileDialog):
         self.currentChanged.connect(self.on_change)
 
     def on_change(self, path):
+        if is_secure_build():
+            if path.lower().endswith(".xenc"):
+                try:
+                    meta = label_io.read_label_meta(path)
+                    status = "已封存交付件" if meta.get("sealed") else "加密可编辑"
+                    checked = "已复核" if meta.get("checked") else "未复核"
+                    text = (
+                        f"加密标注文件 (.xenc)\n\n"
+                        f"项目 ID: {meta.get('project_id', '-')}\n"
+                        f"文件状态: {status}\n"
+                        f"复核状态: {checked}\n"
+                        f"标注目标数: {meta.get('shapes', 0)}"
+                    )
+                except Exception as exc:
+                    text = label_io.format_crypto_error(exc)
+                self.label_preview.set_text(text)
+                self.label_preview.label.setAlignment(
+                    QtCore.Qt.AlignmentFlag.AlignLeft
+                    | QtCore.Qt.AlignmentFlag.AlignTop
+                )
+                self.label_preview.setHidden(False)
+                return
+            if path.lower().endswith(".json"):
+                self.label_preview.clear()
+                self.label_preview.setHidden(True)
+                return
+
         if path.lower().endswith(".json"):
             with open(path, "r") as f:
                 data = json.load(f)

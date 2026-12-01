@@ -54,7 +54,7 @@ a = Analysis(
         (_p('anylabeling', 'services', 'auto_labeling', 'configs', 'ppocr', '*'), 'anylabeling/services/auto_labeling/configs/ppocr'),
         (_p('anylabeling', 'services', 'auto_labeling', 'configs', 'ram', '*'), 'anylabeling/services/auto_labeling/configs/ram')
     ],
-    hiddenimports=[],
+    hiddenimports=['xal_crypto'] if __import__('importlib.util').util.find_spec('xal_crypto') is not None else [],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

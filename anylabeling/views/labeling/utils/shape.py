@@ -371,14 +371,14 @@ def shape_conversion(self, mode):
     progress_dialog.setStyleSheet(get_progress_dialog_style())
     progress_dialog.show()
 
+    from anylabeling.views.labeling import label_io
+
     try:
         for i, label_file in enumerate(label_file_list):
-            with open(label_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(label_file)
             _apply_shape_conversion(data, mode, params)
 
-            with open(label_file, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+            label_io.save_label_data(label_file, data)
 
             progress_dialog.setValue(i)
             if progress_dialog.wasCanceled():

@@ -1,14 +1,12 @@
 import base64
 import json
-import os
 import os.path as osp
-import tempfile
 
 from PIL import ImageFile
 
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
-from . import utils
+from . import label_io, utils
 from .label_converter import LabelConverter
 from .logger import logger
 from .schema import XLABEL_BASIC_FIELDS, create_xlabel_template
@@ -19,9 +17,13 @@ class LabelFileError(Exception):
     pass
 
 
-class LabelFile:
-    suffix = ".json"
+class _LabelFileMeta(type):
+    @property
+    def suffix(cls):
+        return label_io.get_label_suffix()
 
+
+class LabelFile(metaclass=_LabelFileMeta):
     def __init__(self, filename=None, image_dir=None):
         self.shapes = []
         self.image_path = None
@@ -55,7 +57,7 @@ class LabelFile:
 
     @staticmethod
     def is_label_file(filename):
-        return osp.splitext(filename)[1].lower() == LabelFile.suffix
+        return label_io.is_label_file(filename)
 
     @staticmethod
     def load_image_file(filename, default=None):
@@ -68,8 +70,7 @@ class LabelFile:
 
     def load(self, filename):
         try:
-            with utils.io_open(filename, "r") as f:
-                data = json.load(f)
+            data = label_io.load_label_data(filename)
 
             if data.get("version") is None:
                 logger.warning(
@@ -182,25 +183,8 @@ class LabelFile:
                 continue
             assert key not in data
             data[key] = value
-        temporary_file = None
         try:
-            directory = osp.dirname(osp.abspath(filename))
-            fd, temporary_file = tempfile.mkstemp(
-                prefix=".xal_",
-                suffix=".tmp",
-                dir=directory,
-            )
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(temporary_file, filename)
+            label_io.save_label_data(filename, data)
             self.filename = filename
         except Exception as e:  # noqa
             raise LabelFileError(e) from e
-        finally:
-            if temporary_file and osp.exists(temporary_file):
-                try:
-                    os.remove(temporary_file)
-                except OSError:
-                    pass

@@ -3,9 +3,17 @@
 import os
 
 from PyQt6 import QtCore
-from PyQt6.QtWidgets import QMainWindow, QStatusBar, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import (
+    QLabel,
+    QMainWindow,
+    QStatusBar,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ..app_info import __appdescription__, __appname__, __version__
+from ..build_profile import is_secure_build
+from .labeling import label_io
 from .labeling.label_wrapper import LabelingWrapper
 
 
@@ -64,8 +72,31 @@ class MainWindow(QMainWindow):
         status_bar.showMessage(
             f"{__appname__} v{__version__} - {__appdescription__}"
         )
+        self._security_status_label = None
+        if is_secure_build():
+            self._security_status_label = QLabel()
+            self._security_status_label.setStyleSheet(
+                "color: #047857; font-weight: 600; padding: 0 8px;"
+            )
+            status_bar.addPermanentWidget(self._security_status_label)
+            self.refresh_security_status()
         self.setStatusBar(status_bar)
         self._restore_window_geometry()
+
+    def refresh_security_status(self):
+        if self._security_status_label is None:
+            return
+        info = label_io.get_active_session_info()
+        if not info:
+            self._security_status_label.setText("未解锁项目授权")
+            return
+        project_id = info.get("project_id", "-")
+        org_name = info.get("org_name", "")
+        expires = str(info.get("expires_at", ""))[:10]
+        org_part = f" ({org_name})" if org_name else ""
+        self._security_status_label.setText(
+            f"加密模式 | 项目: {project_id}{org_part} | 有效期至: {expires}"
+        )
 
     def closeEvent(self, event):
         self.labeling_widget.closeEvent(event)

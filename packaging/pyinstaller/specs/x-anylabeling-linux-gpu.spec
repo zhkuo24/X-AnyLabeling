@@ -62,7 +62,7 @@ a = Analysis(
         (_p('anylabeling', 'services', 'auto_labeling', 'configs', 'ram', '*'), 'anylabeling/services/auto_labeling/configs/ram'),
         *onnxruntime_libs
     ],
-    hiddenimports=[],
+    hiddenimports=['xal_crypto'] if __import__('importlib.util').util.find_spec('xal_crypto') is not None else [],
     hookspath=[],
     runtime_hooks=[],
     excludes=[],

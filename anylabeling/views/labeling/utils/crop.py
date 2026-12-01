@@ -226,6 +226,11 @@ def process_single_image(args):
 
 
 def save_crop(self):
+    from anylabeling.build_profile import is_secure_build
+
+    if is_secure_build():
+        logger.warning("save_crop is disabled in secure encrypted builds.")
+        return
     """Save the cropped image with multiprocessing optimization"""
 
     if not self.filename:

@@ -53,7 +53,9 @@ from .utils.style import (
     get_settings_button_style,
     get_toolbar_scroll_area_style,
 )
+from ...build_profile import is_secure_build
 from ...config import get_config, save_config
+from . import label_io
 from .label_file import LabelFile, LabelFileError
 from .logger import logger
 from .settings import SettingsController, SettingsDialog
@@ -856,13 +858,16 @@ class LabelingWidget(LabelDialog):
             checked=self._config["auto_use_last_gid"],
         )
 
+        if is_secure_build():
+            self._config["system_clipboard"] = False
+
         use_system_clipboard = action(
             self.tr("Use System Clipboard"),
             self.toggle_system_clipboard,
             tip=self.tr("Use system clipboard for copy and paste"),
             checkable=True,
-            checked=self._config["system_clipboard"],
-            enabled=True,
+            checked=False if is_secure_build() else self._config["system_clipboard"],
+            enabled=not is_secure_build(),
         )
 
         visibility_shapes_mode = action(
@@ -2108,53 +2113,104 @@ class LabelingWidget(LabelDialog):
             tool=(),
             # XXX: need to add some actions here to activate the shortcut
             editMenu=(
-                edit,
-                duplicate,
-                delete,
-                copy,
-                paste,
-                None,
-                undo,
-                undo_last_point,
-                None,
-                copy_coordinates,
-                remove_point,
-                union_selection,
-                None,
-                keep_prev_mode,
-                auto_use_last_label_mode,
-                auto_use_last_gid_mode,
-                use_system_clipboard,
-                visibility_shapes_mode,
+                (
+                    edit,
+                    duplicate,
+                    delete,
+                    copy,
+                    paste,
+                    None,
+                    undo,
+                    undo_last_point,
+                    None,
+                    remove_point,
+                    union_selection,
+                    None,
+                    keep_prev_mode,
+                    auto_use_last_label_mode,
+                    auto_use_last_gid_mode,
+                    visibility_shapes_mode,
+                )
+                if is_secure_build()
+                else (
+                    edit,
+                    duplicate,
+                    delete,
+                    copy,
+                    paste,
+                    None,
+                    undo,
+                    undo_last_point,
+                    None,
+                    copy_coordinates,
+                    remove_point,
+                    union_selection,
+                    None,
+                    keep_prev_mode,
+                    auto_use_last_label_mode,
+                    auto_use_last_gid_mode,
+                    use_system_clipboard,
+                    visibility_shapes_mode,
+                )
             ),
             # menu shown at right click
             menu=(
-                create_mode,
-                create_brush_polygon_mode,
-                create_rectangle_mode,
-                create_cuboid_mode,
-                create_rotation_mode,
-                create_quadrilateral_mode,
-                create_circle_mode,
-                create_line_mode,
-                create_point_mode,
-                create_line_strip_mode,
-                None,
-                edit_mode,
-                edit_brush_mode,
-                edit,
-                toggle_shape_lock,
-                None,
-                copy_coordinates,
-                union_selection,
-                duplicate,
-                copy,
-                paste,
-                None,
-                delete,
-                undo,
-                undo_last_point,
-                remove_point,
+                (
+                    create_mode,
+                    create_brush_polygon_mode,
+                    create_rectangle_mode,
+                    create_cuboid_mode,
+                    create_rotation_mode,
+                    create_quadrilateral_mode,
+                    create_circle_mode,
+                    create_line_mode,
+                    create_point_mode,
+                    create_line_strip_mode,
+                    None,
+                    edit_mode,
+                    edit_brush_mode,
+                    edit,
+                    toggle_shape_lock,
+                    None,
+                    union_selection,
+                    duplicate,
+                    copy,
+                    paste,
+                    None,
+                    delete,
+                    undo,
+                    undo_last_point,
+                    remove_point,
+                )
+                if is_secure_build()
+                else (
+                    create_mode,
+                    create_brush_polygon_mode,
+                    create_rectangle_mode,
+                    create_cuboid_mode,
+                    create_rotation_mode,
+                    create_quadrilateral_mode,
+                    create_circle_mode,
+                    create_line_mode,
+                    create_point_mode,
+                    create_line_strip_mode,
+                    None,
+                    edit_mode,
+                    edit_brush_mode,
+                    edit,
+                    toggle_shape_lock,
+                    None,
+                    copy_coordinates,
+                    union_selection,
+                    duplicate,
+                    copy,
+                    paste,
+                    None,
+                    delete,
+                    undo,
+                    undo_last_point,
+                    remove_point,
+                )
             ),
             on_load_active=(
                 close,
@@ -2222,6 +2278,9 @@ class LabelingWidget(LabelDialog):
             export=self.menu(self.tr("Export")),
             tool=self.menu(self.tr("Tool")),
             train=self.menu(self.tr("Train")),
+            security=(
+                self.menu(self.tr("Security")) if is_secure_build() else None
+            ),
             help=self.menu(self.tr("Help")),
             recent_files=QtWidgets.QMenu(self.tr("Open Recent")),
         )
@@ -2255,22 +2314,66 @@ class LabelingWidget(LabelDialog):
                 None,
             ),
         )
-        utils.add_actions(self.menus.train, (ultralytics_train,))
+        if is_secure_build():
+            self.menus.train.menuAction().setVisible(False)
+            self.menus.train.setEnabled(False)
+            switch_license_action = action(
+                self.tr("切换项目授权..."),
+                self.switch_project_license,
+                tip=self.tr("导入新的 .xlic 项目授权文件并切换当前项目"),
+            )
+            seal_delivery_action = action(
+                self.tr("打包交付（封存加密标注）..."),
+                self.seal_delivery_package,
+                tip=self.tr("生成剥离本地编辑槽的不可逆交付密文包"),
+            )
+            lock_license_action = action(
+                self.tr("锁定并清除本机授权"),
+                self.lock_and_clear_license,
+                tip=self.tr("立即清除内存与本机凭据库中的项目密钥"),
+            )
+            utils.add_actions(
+                self.menus.security,
+                (
+                    switch_license_action,
+                    seal_delivery_action,
+                    None,
+                    lock_license_action,
+                ),
+            )
+        else:
+            utils.add_actions(self.menus.train, (ultralytics_train,))
         utils.add_actions(
             self.menus.tool,
             (
-                overview,
-                None,
-                save_crop,
-                save_visualization_image,
-                save_visualization_video,
-                None,
-                digit_shortcut_manager,
-                label_manager,
-                gid_manager,
-                shape_manager,
-                None,
-                shape_converter,
+                (
+                    overview,
+                    None,
+                    save_visualization_image,
+                    save_visualization_video,
+                    None,
+                    digit_shortcut_manager,
+                    label_manager,
+                    gid_manager,
+                    shape_manager,
+                    None,
+                    shape_converter,
+                )
+                if is_secure_build()
+                else (
+                    overview,
+                    None,
+                    save_crop,
+                    save_visualization_image,
+                    save_visualization_video,
+                    None,
+                    digit_shortcut_manager,
+                    label_manager,
+                    gid_manager,
+                    shape_manager,
+                    None,
+                    shape_converter,
+                )
             ),
         )
         utils.add_actions(
@@ -2323,34 +2426,38 @@ class LabelingWidget(LabelDialog):
                 upload_vlm_r1_ovd_annotation,
             ),
         )
-        utils.add_actions(
-            self.menus.export,
-            (
-                export_yolo_hbb_annotation,
-                export_yolo_obb_annotation,
-                export_yolo_seg_annotation,
-                export_yolo_pose_annotation,
-                None,
-                export_voc_det_annotation,
-                export_voc_seg_annotation,
-                None,
-                export_coco_det_annotation,
-                export_coco_seg_annotation,
-                export_coco_pose_annotation,
-                None,
-                export_dota_annotation,
-                export_mask_annotation,
-                export_odvg_annotation,
-                None,
-                export_mot_annotation,
-                export_mots_annotation,
-                None,
-                export_pporc_rec_annotation,
-                export_pporc_kie_annotation,
-                None,
-                export_vlm_r1_ovd_annotation,
-            ),
-        )
+        if is_secure_build():
+            self.menus.export.menuAction().setVisible(False)
+            self.menus.export.setEnabled(False)
+        else:
+            utils.add_actions(
+                self.menus.export,
+                (
+                    export_yolo_hbb_annotation,
+                    export_yolo_obb_annotation,
+                    export_yolo_seg_annotation,
+                    export_yolo_pose_annotation,
+                    None,
+                    export_voc_det_annotation,
+                    export_voc_seg_annotation,
+                    None,
+                    export_coco_det_annotation,
+                    export_coco_seg_annotation,
+                    export_coco_pose_annotation,
+                    None,
+                    export_dota_annotation,
+                    export_mask_annotation,
+                    export_odvg_annotation,
+                    None,
+                    export_mot_annotation,
+                    export_mots_annotation,
+                    None,
+                    export_pporc_rec_annotation,
+                    export_pporc_kie_annotation,
+                    None,
+                    export_vlm_r1_ovd_annotation,
+                ),
+            )
         utils.add_actions(
             self.menus.view,
             (
@@ -2449,11 +2556,21 @@ class LabelingWidget(LabelDialog):
             run_all_images,
             toggle_auto_labeling_widget,
             None,
-            open_chatbot,
-            open_vqa,
-            open_image_classifier,
-            open_video_classifier,
-            open_paddleocr,
+            *(
+                (
+                    open_image_classifier,
+                    open_video_classifier,
+                    open_paddleocr,
+                )
+                if is_secure_build()
+                else (
+                    open_chatbot,
+                    open_vqa,
+                    open_image_classifier,
+                    open_video_classifier,
+                    open_paddleocr,
+                )
+            ),
             None,
             fit_width,
             zoom,
@@ -3411,29 +3528,29 @@ class LabelingWidget(LabelDialog):
 
     def get_label_file_list(self):
         label_file_list = []
+        suffix = label_io.get_label_suffix()
         if not self.image_list and self.filename:
-            dir_path, filename = osp.split(self.filename)
-            label_file = osp.join(
-                dir_path, osp.splitext(filename)[0] + ".json"
-            )
+            label_file = label_io.resolve_label_path(self.filename)
             if osp.exists(label_file):
                 label_file_list = [label_file]
         elif self.image_list and not self.output_dir and self.filename:
             file_list = os.listdir(osp.dirname(self.filename))
             for file_name in file_list:
-                if not file_name.endswith(".json"):
+                if not file_name.lower().endswith(suffix):
                     continue
                 label_file_list.append(
                     osp.join(osp.dirname(self.filename), file_name)
                 )
         if self.output_dir:
             for file_name in os.listdir(self.output_dir):
-                if not file_name.endswith(".json"):
+                if not file_name.lower().endswith(suffix):
                     continue
                 label_file_list.append(osp.join(self.output_dir, file_name))
         return label_file_list
 
     def copy_shape_coordinates(self):
+        if is_secure_build():
+            return
         item = self.current_item()
         if item is None:
             return
@@ -3585,10 +3702,14 @@ class LabelingWidget(LabelDialog):
                 self.load_file(self.filename)
 
     def open_chatbot(self):
+        if is_secure_build():
+            return
         dialog = ChatbotDialog(self)
         _ = dialog.exec()
 
     def open_vqa(self):
+        if is_secure_build():
+            return
         if not self.image_list:
             self.error_message(
                 self.tr("No images loaded"),
@@ -4101,19 +4222,10 @@ class LabelingWidget(LabelDialog):
         if not QtCore.QFile.exists(label_file):
             return False
         try:
-            buffer = ""
-            with open(label_file, "r", encoding="utf-8") as f:
-                while True:
-                    chunk = f.read(8192)
-                    if not chunk:
-                        break
-                    buffer = buffer[-32:] + chunk
-                    match = CHECKED_FIELD_PATTERN.search(buffer)
-                    if match:
-                        return match.group(1) == "true"
+            meta = label_io.read_label_meta(label_file)
+            return meta.get("checked", False) is True
         except Exception:
             return False
-        return False
 
     def _set_file_item_checked(self, item, checked):
         if item.data(Qt.ItemDataRole.UserRole) is checked:
@@ -4991,10 +5103,7 @@ class LabelingWidget(LabelDialog):
             self.scroll_area.setVisible(False)
 
     def save_attributes(self, _shapes):
-        filename = osp.splitext(self.image_path)[0] + ".json"
-        if self.output_dir:
-            label_file_without_path = osp.basename(filename)
-            filename = osp.join(self.output_dir, label_file_without_path)
+        filename = label_io.resolve_label_path(self.image_path, self.output_dir)
         label_file = LabelFile()
 
         # Get current shapes
@@ -5548,7 +5657,7 @@ class LabelingWidget(LabelDialog):
         self.set_dirty()
 
     def paste_selected_shape(self):
-        if self._config["system_clipboard"]:
+        if not is_secure_build() and self._config["system_clipboard"]:
             clipboard = QtWidgets.QApplication.clipboard()
             json_str = clipboard.text()
             shapes = []
@@ -5571,6 +5680,10 @@ class LabelingWidget(LabelDialog):
         self.set_dirty()
 
     def toggle_system_clipboard(self, system_clipboard):
+        if is_secure_build():
+            self._config["system_clipboard"] = False
+            self.actions.paste.setEnabled(bool(self._copied_shapes))
+            return
         self._config["system_clipboard"] = system_clipboard
         self.actions.paste.setEnabled(
             bool(system_clipboard or self._copied_shapes)
@@ -5581,7 +5694,7 @@ class LabelingWidget(LabelDialog):
         self._copied_group_id = (
             self.canvas._selected_group_id if group_shapes else None
         )
-        if self._config["system_clipboard"]:
+        if not is_secure_build() and self._config["system_clipboard"]:
             clipboard = QtWidgets.QApplication.clipboard()
             clipboard.setText(
                 json.dumps([s.to_dict() for s in self.canvas.selected_shapes])
@@ -5591,6 +5704,71 @@ class LabelingWidget(LabelDialog):
                 s.copy() for s in self.canvas.selected_shapes
             ]
             self.actions.paste.setEnabled(len(self._copied_shapes) > 0)
+
+    def _refresh_parent_security_status(self):
+        parent = self.parent() if callable(self.parent) else self.parent
+        if parent is not None:
+            if hasattr(parent, "refresh_security_status"):
+                parent.refresh_security_status()
+            grandparent = (
+                parent.parent()
+                if callable(getattr(parent, "parent", None))
+                else getattr(parent, "parent", None)
+            )
+            if grandparent is not None and hasattr(
+                grandparent, "refresh_security_status"
+            ):
+                grandparent.refresh_security_status()
+
+    def switch_project_license(self):
+        if not is_secure_build():
+            return
+        if not self.may_continue():
+            return
+        from .widgets.license_dialog import LicenseUnlockDialog
+
+        dialog = LicenseUnlockDialog(parent=self)
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._refresh_parent_security_status()
+            if self.filename:
+                self.load_file(self.filename)
+
+    def seal_delivery_package(self):
+        if not is_secure_build():
+            return
+        if not self.may_continue():
+            return
+        from .widgets.license_dialog import SealDeliveryDialog
+
+        initial_dir = self.output_dir or self.last_open_dir or ""
+        if not initial_dir and self.filename:
+            initial_dir = osp.dirname(self.filename)
+        dialog = SealDeliveryDialog(parent=self, initial_src_dir=initial_dir)
+        dialog.exec()
+
+    def lock_and_clear_license(self):
+        if not is_secure_build():
+            return
+        if not self.may_continue():
+            return
+        crypto = label_io.get_crypto_module()
+        crypto.lock(clear_remembered=True)
+        self.reset_state()
+        self.filename = None
+        self.image_path = None
+        self.label_file = None
+        self._refresh_parent_security_status()
+
+        from .widgets.license_dialog import LicenseUnlockDialog
+
+        dialog = LicenseUnlockDialog(
+            parent=self,
+            notice=self.tr("当前授权已锁定并清除，请重新导入项目授权后继续。"),
+        )
+        if dialog.exec() == QtWidgets.QDialog.DialogCode.Accepted:
+            self._refresh_parent_security_status()
+        else:
+            QtWidgets.QApplication.quit()
 
     def text_selection_changed(self, index):
         label = self.label_filter_combobox.text_box.itemText(index)
@@ -6359,13 +6537,9 @@ class LabelingWidget(LabelDialog):
                 )
                 return False
 
-            # assumes same name, but json extension
-            label_file = osp.splitext(filename)[0] + ".json"
-            image_dir = None
-            if self.output_dir:
-                image_dir = osp.dirname(filename)
-                label_file_without_path = osp.basename(label_file)
-                label_file = self.output_dir + "/" + label_file_without_path
+            # Resolve matching annotation file path (.json or .xenc)
+            label_file = label_io.resolve_label_path(filename, self.output_dir)
+            image_dir = osp.dirname(filename) if self.output_dir else None
 
             if QtCore.QFile.exists(label_file) and LabelFile.is_label_file(
                 label_file
@@ -6373,13 +6547,19 @@ class LabelingWidget(LabelDialog):
                 try:
                     self.label_file = LabelFile(label_file, image_dir)
                 except LabelFileError as e:
+                    cause = e.__cause__ if e.__cause__ is not None else e
+                    detail = (
+                        label_io.format_crypto_error(cause)
+                        if isinstance(cause, label_io.LabelCryptoError)
+                        else str(e)
+                    )
                     self.error_message(
                         self.tr("Error opening file"),
                         self.tr(
                             "<p><b>%s</b></p>"
                             "<p>Make sure <i>%s</i> is a valid label file."
                         )
-                        % (e, label_file),
+                        % (detail, label_file),
                     )
                     self.status(self.tr("Error reading %s") % label_file)
                     return False
@@ -7713,15 +7893,12 @@ class LabelingWidget(LabelDialog):
         if self.label_file:
             return self.label_file.filename
         base = self.image_path if self.image_path else self.filename
-        if base.lower().endswith(".json"):
+        if label_io.is_label_file(base):
             return base
-        lf = osp.splitext(base)[0] + ".json"
-        if self.output_dir:
-            lf = osp.join(self.output_dir, osp.basename(lf))
-        return lf
+        return label_io.resolve_label_path(base, self.output_dir)
 
     def get_image_file(self):
-        if not self.filename.lower().endswith(".json"):
+        if not label_io.is_label_file(self.filename):
             image_file = self.filename
         else:
             image_file = self.image_path
@@ -7825,7 +8002,7 @@ class LabelingWidget(LabelDialog):
             label_dir_path = osp.dirname(self.filename)
             if self.output_dir:
                 label_dir_path = self.output_dir
-            label_name = osp.splitext(image_name)[0] + ".json"
+            label_name = osp.splitext(image_name)[0] + label_io.get_label_suffix()
             label_file = osp.join(label_dir_path, label_name)
             if not osp.exists(label_file):
                 label_file = osp.join(osp.dirname(image_file), label_name)
@@ -8259,11 +8436,9 @@ class LabelingWidget(LabelDialog):
         if self._config["auto_save"]:
             self.set_dirty()
         else:
-            label_file = osp.splitext(self.image_path)[0] + ".json"
-            if self.output_dir:
-                label_file = osp.join(
-                    self.output_dir, osp.basename(label_file)
-                )
+            label_file = label_io.resolve_label_path(
+                self.image_path, self.output_dir
+            )
             self.save_labels(label_file)
             self.set_clean()
 

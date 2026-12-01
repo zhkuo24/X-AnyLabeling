@@ -259,16 +259,16 @@ class ShapeConverterDialog(QDialog):
         processed_count = 0
         error_count = 0
 
+        from anylabeling.views.labeling import label_io
+
         for index, label_file in enumerate(label_file_list, start=1):
             QtWidgets.QApplication.processEvents()
             if self.cancel_requested:
                 break
             try:
-                with open(label_file, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                data = label_io.load_label_data(label_file)
                 _apply_shape_conversion(data, mode, params)
-                with open(label_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2, ensure_ascii=False)
+                label_io.save_label_data(label_file, data)
                 self._append_success_log(label_file)
             except Exception as e:
                 error_count += 1

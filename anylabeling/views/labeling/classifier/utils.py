@@ -10,35 +10,33 @@ from anylabeling.views.labeling.utils.general import (
 
 
 def get_label_file_path(image_path: str, output_dir: str = None) -> str:
-    if output_dir:
-        image_name = os.path.basename(image_path)
-        label_name = os.path.splitext(image_name)[0] + ".json"
-        return os.path.join(output_dir, label_name)
-    else:
-        return os.path.splitext(image_path)[0] + ".json"
+    from anylabeling.views.labeling import label_io
+
+    return label_io.resolve_label_path(image_path, output_dir)
 
 
 def load_flags_from_json(json_path: str) -> Dict[str, bool]:
     if not os.path.exists(json_path):
         return {}
 
+    from anylabeling.views.labeling import label_io
+
     try:
-        with open(json_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data.get("flags", {})
-    except (json.JSONDecodeError, KeyError):
+        data = label_io.load_label_data(json_path)
+        return data.get("flags", {})
+    except (json.JSONDecodeError, KeyError, label_io.LabelCryptoError):
         return {}
 
 
 def save_flags_to_json(json_path: str, flags: Dict[str, bool]):
-    with open(json_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    from anylabeling.views.labeling import label_io
+
+    data = label_io.load_label_data(json_path)
 
     data["flags"] = flags
 
     os.makedirs(os.path.dirname(json_path), exist_ok=True)
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    label_io.save_label_data(json_path, data)
 
 
 def get_first_true_flag(flags: Dict[str, bool]) -> str:

@@ -29,6 +29,7 @@ from anylabeling.app_info import (
     __url__,
     CLI_HELP_MSG,
 )
+from anylabeling.build_profile import is_secure_build
 from anylabeling.config import (
     get_config,
     set_work_directory,
@@ -252,6 +253,12 @@ def main():
     }
 
     if args.command and args.command in special:
+        if is_secure_build() and args.command in ("convert", "train-worker"):
+            print(
+                f"Command '{args.command}' is disabled in secure encrypted builds.",
+                file=sys.stderr,
+            )
+            sys.exit(2)
         special[args.command](args)
         return
 
@@ -338,7 +345,9 @@ def main():
     output_file = None
     output_dir = None
     if output is not None:
-        if output.endswith(".json"):
+        from anylabeling.views.labeling import label_io
+
+        if label_io.is_label_file(output):
             output_file = output
         else:
             output_dir = output
@@ -389,6 +398,14 @@ def main():
         settings.sync()
         return
 
+    if is_secure_build():
+        from anylabeling.views.labeling.widgets.license_dialog import (
+            ensure_license_unlocked,
+        )
+
+        if ensure_license_unlocked() is None:
+            sys.exit(0)
+
     win = MainWindow(
         app,
         config=config,
@@ -397,7 +414,7 @@ def main():
         output_dir=output_dir,
     )
 
-    if not no_auto_update_check:
+    if not no_auto_update_check and not is_secure_build():
 
         def delayed_update_check():
             check_for_updates_async(timeout=5)

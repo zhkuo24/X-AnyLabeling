@@ -184,10 +184,13 @@ def upload_vlm_r1_ovd_annotation(self):
                 image_path = osp.basename(data["image"])
                 input_data[image_path] = data["conversations"][1]["value"]
 
+        from anylabeling.views.labeling import label_io
+
         for i, image_file in enumerate(image_list):
             image_filename = osp.basename(image_file)
-            label_filename = osp.splitext(image_filename)[0] + ".json"
-            output_file = osp.join(output_dir_path, label_filename)
+            output_file = label_io.resolve_label_path(
+                image_filename, output_dir_path
+            )
 
             converter.vlm_r1_ovd_to_custom(
                 input_data=input_data[image_filename],
@@ -603,17 +606,22 @@ def upload_mmgd_annotation(self, LABEL_OPACITY):
     )
 
     try:
+        from anylabeling.views.labeling import label_io
+
         for i, image_filename in enumerate(image_file_list):
             label_filename = osp.splitext(image_filename)[0] + ".json"
             if (
                 image_filename.endswith(".json")
+                or label_io.is_label_file(image_filename)
                 or label_filename not in label_file_list
             ):
                 continue
 
             converter.mmgd_to_custom(
                 input_file=osp.join(label_dir_path, label_filename),
-                output_file=osp.join(output_dir_path, label_filename),
+                output_file=label_io.resolve_label_path(
+                    image_filename, output_dir_path
+                ),
                 image_file=osp.join(image_dir_path, image_filename),
                 labels=labels,
                 thresholds=thresholds,
@@ -903,10 +911,13 @@ def upload_mask_annotation(self, LABEL_OPACITY):
     )
 
     try:
+        from anylabeling.views.labeling import label_io
+
         for i, image_filename in enumerate(image_file_list):
-            if image_filename.endswith(".json"):
+            if image_filename.endswith(".json") or label_io.is_label_file(
+                image_filename
+            ):
                 continue
-            data_filename = osp.splitext(image_filename)[0] + ".json"
             if osp.splitext(image_filename)[0] + ".png" in label_file_list:
                 label_filename = osp.splitext(image_filename)[0] + ".png"
             elif osp.splitext(image_filename)[0] + ".jpg" in label_file_list:
@@ -914,7 +925,9 @@ def upload_mask_annotation(self, LABEL_OPACITY):
             else:
                 continue
             input_file = osp.join(label_dir_path, label_filename)
-            output_file = osp.join(output_dir_path, data_filename)
+            output_file = label_io.resolve_label_path(
+                image_filename, output_dir_path
+            )
             image_file = osp.join(image_dir_path, image_filename)
             converter.mask_to_custom(
                 input_file=input_file,
@@ -1068,9 +1081,11 @@ def upload_dota_annotation(self):
             if label_filename not in label_file_list:
                 continue
 
+            from anylabeling.views.labeling import label_io
+
             input_file = osp.join(label_dir_path, label_filename)
-            output_file = osp.join(
-                output_dir_path, osp.splitext(image_filename)[0] + ".json"
+            output_file = label_io.resolve_label_path(
+                image_filename, output_dir_path
             )
             image_file = osp.join(image_dir_path, image_filename)
 
@@ -1307,9 +1322,11 @@ def upload_voc_annotation(self, mode):
             if label_filename not in label_file_list:
                 continue
 
+            from anylabeling.views.labeling import label_io
+
             input_file = osp.join(label_dir_path, label_filename)
-            output_file = osp.join(
-                output_dir_path, osp.splitext(image_filename)[0] + ".json"
+            output_file = label_io.resolve_label_path(
+                image_filename, output_dir_path
             )
             converter.voc_to_custom(
                 input_file=input_file,
@@ -1519,22 +1536,26 @@ def upload_yolo_annotation(self, mode, LABEL_OPACITY):
     )
 
     try:
+        from anylabeling.views.labeling import label_io
+
         for i, image_filename in enumerate(image_file_list):
-            if image_filename.endswith(".json"):
+            if image_filename.endswith(".json") or label_io.is_label_file(
+                image_filename
+            ):
                 continue
             label_filename = osp.splitext(image_filename)[0] + ".txt"
-            data_filename = osp.splitext(image_filename)[0] + ".json"
             if label_filename not in label_file_list:
                 continue
             input_file = osp.join(label_dir_path, label_filename)
-            output_file = osp.join(output_dir_path, data_filename)
+            output_file = label_io.resolve_label_path(
+                image_filename, output_dir_path
+            )
             image_file = osp.join(image_dir_path, image_filename)
 
             existing_shapes = []
             if preserve_existing and osp.exists(output_file):
-                with open(output_file, "r", encoding="utf-8") as f:
-                    existing_data = json.load(f)
-                    existing_shapes = existing_data.get("shapes", [])
+                existing_data = label_io.load_label_data(output_file)
+                existing_shapes = existing_data.get("shapes", [])
 
             if mode in ["hbb", "seg"]:
                 converter.yolo_to_custom(
@@ -1558,13 +1579,11 @@ def upload_yolo_annotation(self, mode, LABEL_OPACITY):
 
             # Merge with existing shapes if needed
             if preserve_existing and existing_shapes:
-                with open(output_file, "r", encoding="utf-8") as f:
-                    new_data = json.load(f)
+                new_data = label_io.load_label_data(output_file)
                 new_data["shapes"] = existing_shapes + new_data.get(
                     "shapes", []
                 )
-                with open(output_file, "w", encoding="utf-8") as f:
-                    json.dump(new_data, f, indent=2, ensure_ascii=False)
+                label_io.save_label_data(output_file, new_data)
 
             progress_dialog.setValue(i)
             if progress_dialog.wasCanceled():

@@ -183,7 +183,7 @@ a = Analysis(
         'matplotlib.backends.backend_agg',
         'matplotlib.font_manager',
         'matplotlib.mathtext',
-    ],
+    ] + (['xal_crypto'] if importlib.util.find_spec('xal_crypto') is not None else []),
     hookspath=[],
     runtime_hooks=[_p('packaging', 'pyinstaller', 'runtime_hooks', 'ort_dll_bootstrap.py')],
     excludes=[],

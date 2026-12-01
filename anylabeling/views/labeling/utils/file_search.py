@@ -252,8 +252,16 @@ def matches_label_attribute(
         return False
 
     try:
-        with open(label_file, "r", encoding="utf-8") as f:
-            data = json.load(f)
+        from anylabeling.views.labeling import label_io
+
+        if filter_type in ("shape", "checked") and label_io.is_secure_build():
+            meta = label_io.read_label_meta(label_file)
+            if filter_type == "shape":
+                return (meta.get("shapes", 0) > 0) == filter_value
+            if filter_type == "checked":
+                return (meta.get("checked", False) is True) == filter_value
+
+        data = label_io.load_label_data(label_file)
         shapes = data.get("shapes", [])
 
         if filter_type == "shape":
@@ -376,10 +384,9 @@ def filter_image_files(
             continue
 
         if search_pattern.mode == "attribute":
-            label_file = osp.splitext(filename)[0] + ".json"
-            if output_dir:
-                label_file_without_path = osp.basename(label_file)
-                label_file = osp.join(output_dir, label_file_without_path)
+            from anylabeling.views.labeling import label_io
+
+            label_file = label_io.resolve_label_path(filename, output_dir)
 
             if not matches_label_attribute(
                 filename, label_file, search_pattern
