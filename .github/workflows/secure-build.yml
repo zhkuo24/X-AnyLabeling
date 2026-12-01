@@ -311,13 +311,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          win_exe=$(ls incoming/win/*-Secure.exe | head -n 1)
+          win_exe=$(find incoming/win -type f -name '*-Secure.exe' | head -n 1)
+          mac_zip=$(find incoming/macos -type f -name '*-Secure.zip' | head -n 1)
+          test -n "$win_exe" && test -f "$win_exe"
+          test -n "$mac_zip" && test -f "$mac_zip"
           win_sha="${win_exe}.sha256"
-          mac_zip=$(ls incoming/macos/*-Secure.zip | head -n 1)
           mac_sha="${mac_zip}.sha256"
 
-          (cd incoming/win && sha256sum -c "$(basename "$win_sha")")
-          (cd incoming/macos && sha256sum -c "$(basename "$mac_sha")")
+          (cd "$(dirname "$win_exe")" && sha256sum -c "$(basename "$win_sha")")
+          (cd "$(dirname "$mac_zip")" && sha256sum -c "$(basename "$mac_sha")")
 
           cp "$win_exe" "$win_sha" "$mac_zip" "$mac_sha" release-assets/
           echo "win_asset=$(basename "$win_exe")" >> "$GITHUB_OUTPUT"
