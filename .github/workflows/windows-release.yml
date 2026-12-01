@@ -1,10 +1,6 @@
 name: Publish Latest Windows
 
 on:
-  workflow_run:
-    workflows: [Build Windows]
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
 
 permissions:

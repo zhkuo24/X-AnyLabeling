@@ -274,3 +274,114 @@ jobs:
             rust/target/release/xal-admin
           retention-days: 30
           compression-level: 0
+
+  publish-secure-release:
+    name: Publish Latest Secure Release
+    needs: [build-windows-secure, build-macos-secure]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_TAG: secure-latest
+      SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Download Windows secure artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: X-AnyLabeling-Windows-x64-Secure
+          path: incoming/win
+
+      - name: Download macOS secure artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: X-AnyLabeling-macOS-arm64-Secure
+          path: incoming/macos
+
+      - name: Verify checksums and stage client packages only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          win_exe=$(ls incoming/win/*-Secure.exe | head -n 1)
+          win_sha="${win_exe}.sha256"
+          mac_zip=$(ls incoming/macos/*-Secure.zip | head -n 1)
+          mac_sha="${mac_zip}.sha256"
+
+          (cd incoming/win && sha256sum -c "$(basename "$win_sha")")
+          (cd incoming/macos && sha256sum -c "$(basename "$mac_sha")")
+
+          cp "$win_exe" "$win_sha" "$mac_zip" "$mac_sha" release-assets/
+          echo "win_asset=$(basename "$win_exe")" >> "$GITHUB_OUTPUT"
+          echo "mac_asset=$(basename "$mac_zip")" >> "$GITHUB_OUTPUT"
+        id: staged
+
+      - name: Publish rolling secure-latest GitHub Release
+        shell: bash
+        env:
+          WIN_ASSET: ${{ steps.staged.outputs.win_asset }}
+          MAC_ASSET: ${{ steps.staged.outputs.mac_asset }}
+        run: |
+          set -euo pipefail
+          version=$(python3 scripts/release_names.py app-version)
+          short=$(python3 scripts/release_names.py short-sha --source "$SOURCE_SHA")
+
+          sed 's/^          //' > release-notes.md <<EOF
+          X-AnyLabeling **离线安全加密版**（Windows x64 + macOS Apple Silicon）最新正式构建。
+
+          ### 下载说明
+          - **Windows 64 位**：下载 \`${WIN_ASSET}\` 直接运行。
+          - **macOS（M 系列芯片 arm64）**：下载 \`${MAC_ASSET}\`，解压后将 \`.app\` 拖入“应用程序”。首次打开若被系统拦截，请在“系统设置 → 隐私与安全性”中确认允许打开。
+
+          ### 使用须知
+          - 本安装包仅内置公司公钥（无任何解密私钥），首次启动需导入管理员签发的项目授权文件（\`.xlic\`）并输入项目口令，勾选“本机记住”后日常可纯离线无感标注、查看与修改。
+          - 所有标注均落盘为加密文件（\`.xenc\`），已禁用明文导出、命令行转换、系统剪贴板与明文预览；标完后支持通过「Security → 打包交付（封存加密标注）」生成不可逆交付包。
+          - 管理员工具 \`xal-admin\` 不在公开 Release 分发，请从对应 Actions 构建的内部 Artifacts 获取。
+
+          ### 构建信息
+          - 应用版本：\`${version}\`（提交 \`${short}\`）
+          - 源码提交：[${SOURCE_SHA}](https://github.com/${GH_REPO}/commit/${SOURCE_SHA})
+          - 构建记录：[Build Secure Encrypted Packages](https://github.com/${GH_REPO}/actions/runs/${GITHUB_RUN_ID})
+          EOF
+
+          if gh api "repos/${GH_REPO}/releases/tags/${RELEASE_TAG}" > release.json 2>/dev/null; then
+            gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/${RELEASE_TAG}" \
+              -f sha="$SOURCE_SHA" -F force=true > /dev/null
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "X-AnyLabeling 安全加密版（最新正式构建）" \
+              --notes-file release-notes.md \
+              --latest
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --target "$SOURCE_SHA" \
+              --title "X-AnyLabeling 安全加密版（最新正式构建）" \
+              --notes-file release-notes.md \
+              --latest
+          fi
+
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > published-assets.txt
+          while IFS= read -r name; do
+            if [ -n "$name" ] \
+              && [ "$name" != "$WIN_ASSET" ] \
+              && [ "$name" != "${WIN_ASSET}.sha256" ] \
+              && [ "$name" != "$MAC_ASSET" ] \
+              && [ "$name" != "${MAC_ASSET}.sha256" ]; then
+              gh release delete-asset "$RELEASE_TAG" "$name" --yes
+            fi
+          done < published-assets.txt
+
+          {
+            echo "### 安全加密版最新下载"
+            echo "- Release: https://github.com/${GH_REPO}/releases/tag/${RELEASE_TAG}"
+            echo "- Windows: https://github.com/${GH_REPO}/releases/download/${RELEASE_TAG}/${WIN_ASSET}"
+            echo "- macOS: https://github.com/${GH_REPO}/releases/download/${RELEASE_TAG}/${MAC_ASSET}"
+          } >> "$GITHUB_STEP_SUMMARY"
