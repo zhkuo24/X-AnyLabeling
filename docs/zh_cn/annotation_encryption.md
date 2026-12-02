@@ -50,7 +50,39 @@ xal-admin issue \
 
 ---
 
-## 3. 公司回收数据统一批量解密
+## 3. 批量加密已有明文标注（`*.json` → `*.xenc`）
+
+### 场景 A：发给医院复核/修改前预加密（医院可看可改，公司可统一解密）
+
+```bash
+xal-admin encrypt \
+  --master-pub ./company_keys/master-2026.pub \
+  --sign-pub ./company_keys/sign-2026.pub \
+  --license ./licenses/hospA-ivus-2026Q4.xlic \
+  --input ./existing_json_dir \
+  --output ./ready_for_hospital_dir \
+  --copy-assets \
+  --workers 8
+```
+
+### 场景 B：历史明文数据直接封存归档（仅公司主私钥可解，无需 `.xlic`）
+
+```bash
+xal-admin encrypt \
+  --master-pub ./company_keys/master-2026.pub \
+  --sealed \
+  --project legacy-archive-2025 \
+  --input ./old_json_dir \
+  --output ./archived_sealed_dir \
+  --copy-assets \
+  --workers 8
+```
+
+*(会自动跳过非 X-AnyLabeling 标注的普通配置 JSON，并保持目录结构原子写入，不修改原输入目录。)*
+
+---
+
+## 4. 公司回收数据统一批量解密
 
 ```bash
 # 巡检目录（不解密，仅查看归属项目与封存统计）

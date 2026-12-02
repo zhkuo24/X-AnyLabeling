@@ -13,10 +13,11 @@ use x25519_dalek::StaticSecret;
 
 use xal_crypto_core::atomic_fs::atomic_write_bytes;
 use xal_crypto_core::{
-    decrypt_xenc_with_master, generate_master_keypair, generate_sign_keypair, issue_license,
-    parse_master_secret_key, parse_sign_signing_key, read_xenc_header_from_file,
-    write_restricted_file, IssueLicenseOptions, MasterSecretKeyFile, SignSecretKeyFile,
-    XENC_EXTENSION,
+    decrypt_xenc_with_master, encrypt_xenc_bytes, generate_master_keypair, generate_sign_keypair,
+    issue_license, parse_master_public_key, parse_master_secret_key, parse_sign_signing_key,
+    parse_sign_verifying_key, read_xenc_header_from_file, unlock_license_bytes,
+    write_restricted_file, IssueLicenseOptions, MasterPublicKeyFile, MasterSecretKeyFile,
+    SignPublicKeyFile, SignSecretKeyFile, XencMeta, XENC_EXTENSION,
 };
 
 #[derive(Parser)]
@@ -68,6 +69,42 @@ enum Commands {
         /// Use low-memory Argon2id parameters (for automated tests only)
         #[arg(long, hide = true, default_value_t = false)]
         fast_kdf_for_test: bool,
+    },
+    /// Batch encrypt existing plaintext X-AnyLabeling *.json annotations into *.xenc
+    Encrypt {
+        /// Path to master public key (*.pub) or master secret key (*.key)
+        #[arg(long)]
+        master_pub: PathBuf,
+        /// Path to signing public key (*.pub) or signing secret key (*.key); required unless --sealed
+        #[arg(long)]
+        sign_pub: Option<PathBuf>,
+        /// Path to project license (*.xlic) so the hospital client can view/edit; required unless --sealed
+        #[arg(long)]
+        license: Option<PathBuf>,
+        /// Encrypt as irreversible sealed delivery/archive (master-only decryption, no --license needed)
+        #[arg(long, default_value_t = false)]
+        sealed: bool,
+        /// Project ID metadata (required when --sealed is set without --license)
+        #[arg(long)]
+        project: Option<String>,
+        /// Input .json file or directory containing plaintext annotations
+        #[arg(long)]
+        input: PathBuf,
+        /// Output .xenc file or directory (must be outside --input for directories)
+        #[arg(long)]
+        output: PathBuf,
+        /// Copy non-annotation assets (e.g. images, DICOM, videos) to output directory
+        #[arg(long, default_value_t = false)]
+        copy_assets: bool,
+        /// Number of parallel worker threads
+        #[arg(long)]
+        workers: Option<usize>,
+        /// Read license passphrase from this environment variable instead of interactive prompt
+        #[arg(long)]
+        passphrase_env: Option<String>,
+        /// Read license passphrase from stdin (single line) instead of interactive prompt
+        #[arg(long, default_value_t = false)]
+        passphrase_stdin: bool,
     },
     /// Unified batch decryption of *.xenc files using company master private key(s)
     Decrypt {
@@ -377,6 +414,293 @@ fn cmd_decrypt(
     Ok(())
 }
 
+fn read_unlock_passphrase(env_var: Option<&str>, from_stdin: bool) -> Result<String> {
+    if let Some(var) = env_var {
+        let val = std::env::var(var)
+            .with_context(|| format!("environment variable '{var}' is not set"))?;
+        if val.is_empty() {
+            bail!("Passphrase from '{var}' must not be empty");
+        }
+        return Ok(val);
+    }
+    if from_stdin {
+        let mut buf = String::new();
+        io::stdin().read_to_string(&mut buf)?;
+        let pass = buf.trim_end_matches(&['\r', '\n'][..]).to_string();
+        if pass.is_empty() {
+            bail!("Passphrase from stdin must not be empty");
+        }
+        return Ok(pass);
+    }
+    let pass = rpassword::prompt_password("Enter project license passphrase: ")?;
+    if pass.is_empty() {
+        bail!("Passphrase must not be empty");
+    }
+    Ok(pass)
+}
+
+fn load_master_public_key_file(path: &Path) -> Result<(String, x25519_dalek::PublicKey)> {
+    let raw = fs::read_to_string(path)
+        .with_context(|| format!("failed to read master key file {}", path.display()))?;
+    if let Ok(pk) = serde_json::from_str::<MasterPublicKeyFile>(&raw) {
+        if pk.format == "xal-master-public-v1" {
+            return Ok((pk.master_kid, parse_master_public_key(&pk.public_b64)?));
+        }
+    }
+    if let Ok(sk) = serde_json::from_str::<MasterSecretKeyFile>(&raw) {
+        if sk.format == "xal-master-secret-v1" {
+            return Ok((sk.master_kid, parse_master_public_key(&sk.public_b64)?));
+        }
+    }
+    bail!(
+        "Invalid master public/secret key file format: {}",
+        path.display()
+    );
+}
+
+fn load_sign_public_key_file(path: &Path) -> Result<ed25519_dalek::VerifyingKey> {
+    let raw = fs::read_to_string(path)
+        .with_context(|| format!("failed to read sign key file {}", path.display()))?;
+    if let Ok(pk) = serde_json::from_str::<SignPublicKeyFile>(&raw) {
+        if pk.format == "xal-sign-public-v1" {
+            return Ok(parse_sign_verifying_key(&pk.public_b64)?);
+        }
+    }
+    if let Ok(sk) = serde_json::from_str::<SignSecretKeyFile>(&raw) {
+        if sk.format == "xal-sign-secret-v1" {
+            return Ok(parse_sign_verifying_key(&sk.public_b64)?);
+        }
+    }
+    bail!(
+        "Invalid sign public/secret key file format: {}",
+        path.display()
+    );
+}
+
+fn is_json_file(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.eq_ignore_ascii_case("json"))
+        .unwrap_or(false)
+}
+
+/// Parse an X-AnyLabeling JSON annotation and compute its XencMeta.
+/// Returns Ok(None) if the file is valid JSON but not an X-AnyLabeling label
+/// (e.g. a config/manifest JSON).
+fn extract_xlabel_meta(raw: &[u8]) -> Result<Option<XencMeta>> {
+    let val: serde_json::Value = serde_json::from_slice(raw)?;
+    let Some(obj) = val.as_object() else {
+        return Ok(None);
+    };
+    if !obj.contains_key("shapes") && !obj.contains_key("imagePath") {
+        return Ok(None);
+    }
+    let shapes_len = obj
+        .get("shapes")
+        .and_then(|v| v.as_array())
+        .map(|a| a.len())
+        .unwrap_or(0);
+    let has_true_flag = obj
+        .get("flags")
+        .and_then(|v| v.as_object())
+        .map(|m| m.values().any(|v| v.as_bool().unwrap_or(false)))
+        .unwrap_or(false);
+    let has_description = obj
+        .get("description")
+        .and_then(|v| v.as_str())
+        .map(|s| !s.trim().is_empty())
+        .unwrap_or(false);
+    let annotated = shapes_len > 0 || has_true_flag || has_description;
+    let checked = obj
+        .get("checked")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    Ok(Some(XencMeta {
+        annotated,
+        checked,
+        shapes: shapes_len as u32,
+    }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_encrypt(
+    master_pub_path: &Path,
+    sign_pub_path: Option<&Path>,
+    license_path: Option<&Path>,
+    sealed: bool,
+    project_arg: Option<&str>,
+    input: &Path,
+    output: &Path,
+    copy_assets: bool,
+    workers: Option<usize>,
+    passphrase_env: Option<&str>,
+    passphrase_stdin: bool,
+) -> Result<()> {
+    let (master_kid, master_pk) = load_master_public_key_file(master_pub_path)?;
+
+    let (project_id, kek_edit) = if sealed {
+        let proj = project_arg
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                anyhow!("--project <PROJECT_ID> is required when encrypting in --sealed mode")
+            })?
+            .to_string();
+        (proj, None)
+    } else {
+        let lic_path = license_path.ok_or_else(|| {
+            anyhow!("--license <FILE.xlic> is required for editable encryption (or pass --sealed)")
+        })?;
+        let sp_path = sign_pub_path.ok_or_else(|| {
+            anyhow!("--sign-pub <SIGN.pub> is required to verify --license")
+        })?;
+        let sign_pk = load_sign_public_key_file(sp_path)?;
+        let passphrase = read_unlock_passphrase(passphrase_env, passphrase_stdin)?;
+        let lic_bytes = fs::read(lic_path)
+            .with_context(|| format!("failed to read license {}", lic_path.display()))?;
+        let unlocked = unlock_license_bytes(&lic_bytes, &passphrase, &sign_pk, Utc::now())?;
+        if unlocked.meta.master_kid != master_kid {
+            bail!(
+                "License master_kid '{}' does not match master public key '{}'",
+                unlocked.meta.master_kid,
+                master_kid
+            );
+        }
+        (unlocked.meta.project_id, Some(unlocked.kek_edit))
+    };
+
+    if input.is_file() {
+        let raw = fs::read(input)?;
+        let meta = extract_xlabel_meta(&raw)?
+            .ok_or_else(|| anyhow!("{} is not a valid X-AnyLabeling label JSON", input.display()))?;
+        let encrypted = encrypt_xenc_bytes(
+            &raw,
+            Some(meta),
+            &project_id,
+            &master_kid,
+            &master_pk,
+            kek_edit.as_deref(),
+        )?;
+        let target = if output.is_dir() {
+            let stem = input
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("label");
+            output.join(format!("{stem}.{XENC_EXTENSION}"))
+        } else {
+            output.to_path_buf()
+        };
+        atomic_write_bytes(&target, &encrypted)?;
+        println!(
+            "Encrypted {} -> {} (project={}, sealed={})",
+            input.display(),
+            target.display(),
+            project_id,
+            sealed
+        );
+        return Ok(());
+    }
+
+    if !input.is_dir() {
+        bail!("Input path does not exist: {}", input.display());
+    }
+
+    let canonical_in = fs::canonicalize(input)?;
+    fs::create_dir_all(output)?;
+    let canonical_out = fs::canonicalize(output)?;
+    if canonical_out == canonical_in || canonical_out.starts_with(&canonical_in) {
+        bail!("Output directory must be outside input directory");
+    }
+
+    if let Some(n) = workers {
+        let _ = rayon::ThreadPoolBuilder::new()
+            .num_threads(n.max(1))
+            .build_global();
+    }
+
+    let mut json_files = Vec::new();
+    let mut asset_files = Vec::new();
+
+    for entry in WalkDir::new(&canonical_in) {
+        let entry = entry?;
+        let p = entry.path();
+        if !p.is_file() {
+            continue;
+        }
+        let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if fname.starts_with(".xal_") && fname.ends_with(".tmp") {
+            continue;
+        }
+        if is_json_file(p) && fname != ".xany-frame-source.json" {
+            json_files.push(p.to_path_buf());
+        } else if copy_assets {
+            asset_files.push(p.to_path_buf());
+        }
+    }
+
+    let encrypted_count = AtomicUsize::new(0);
+    let skipped_count = AtomicUsize::new(0);
+    let kek_slice = kek_edit.as_deref();
+
+    let results: Vec<Result<()>> = json_files
+        .par_iter()
+        .map(|src| {
+            let raw = fs::read(src)?;
+            let meta = match extract_xlabel_meta(&raw) {
+                Ok(Some(m)) => m,
+                Ok(None) => {
+                    skipped_count.fetch_add(1, Ordering::Relaxed);
+                    return Ok(());
+                }
+                Err(err) => {
+                    return Err(err).with_context(|| format!("invalid JSON in {}", src.display()));
+                }
+            };
+            let rel = src.strip_prefix(&canonical_in)?;
+            let mut dst = canonical_out.join(rel);
+            dst.set_extension(XENC_EXTENSION);
+            let encrypted = encrypt_xenc_bytes(
+                &raw,
+                Some(meta),
+                &project_id,
+                &master_kid,
+                &master_pk,
+                kek_slice,
+            )
+            .with_context(|| format!("failed to encrypt {}", src.display()))?;
+            atomic_write_bytes(&dst, &encrypted)?;
+            encrypted_count.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+        .collect();
+
+    for res in results {
+        res?;
+    }
+
+    let mut copied = 0usize;
+    for src in asset_files {
+        let rel = src.strip_prefix(&canonical_in)?;
+        let dst = canonical_out.join(rel);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(&src, &dst)?;
+        copied += 1;
+    }
+
+    println!(
+        "Batch encryption complete (project={}, sealed={}): {} .json -> .xenc, {} non-label json skipped, {} asset(s) copied -> {}",
+        project_id,
+        sealed,
+        encrypted_count.load(Ordering::Relaxed),
+        skipped_count.load(Ordering::Relaxed),
+        copied,
+        canonical_out.display()
+    );
+    Ok(())
+}
+
 fn cmd_inspect(input: &Path) -> Result<()> {
     let files: Vec<PathBuf> = if input.is_file() {
         vec![input.to_path_buf()]
@@ -464,6 +788,31 @@ fn main() -> Result<()> {
             passphrase_env.as_deref(),
             passphrase_stdin,
             fast_kdf_for_test,
+        ),
+        Commands::Encrypt {
+            master_pub,
+            sign_pub,
+            license,
+            sealed,
+            project,
+            input,
+            output,
+            copy_assets,
+            workers,
+            passphrase_env,
+            passphrase_stdin,
+        } => cmd_encrypt(
+            &master_pub,
+            sign_pub.as_deref(),
+            license.as_deref(),
+            sealed,
+            project.as_deref(),
+            &input,
+            &output,
+            copy_assets,
+            workers,
+            passphrase_env.as_deref(),
+            passphrase_stdin,
         ),
         Commands::Decrypt {
             master_keys,

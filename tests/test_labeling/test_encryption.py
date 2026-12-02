@@ -478,3 +478,150 @@ def test_secure_build_gui_menus_clipboard_and_preview(crypto_env, monkeypatch):
         app.processEvents()
         set_work_directory(prev_work_dir)
 
+
+def test_admin_encrypt_existing_json_editable_and_sealed(crypto_env):
+    xal_crypto = crypto_env["xal_crypto"]
+    admin = crypto_env["admin"]
+    keys = crypto_env["keys"]
+    tmp_path = crypto_env["tmp_path"]
+
+    lic = _issue_license(
+        admin,
+        keys["sign_key_path"],
+        project="proj-migrate",
+        org="Hospital M",
+        expires="2030-12-31",
+        passphrase="MigratePass-999",
+        out_path=tmp_path / "migrate.xlic",
+    )
+
+    # Prepare an existing plaintext dataset directory (images + label JSON + non-label JSON)
+    plain_dir = tmp_path / "existing_plain"
+    plain_dir.mkdir()
+    img_path = plain_dir / "case01.png"
+    _create_dummy_image(img_path)
+    orig_label = {
+        "version": "4.0.0",
+        "flags": {"高危": True},
+        "checked": True,
+        "shapes": [
+            {
+                "label": "腺瘤息肉",
+                "points": [[5.0, 5.0], [20.0, 5.0], [20.0, 20.0], [5.0, 20.0]],
+                "shape_type": "rectangle",
+                "flags": {},
+                "description": "已有历史标注",
+                "group_id": None,
+                "difficult": False,
+            }
+        ],
+        "imagePath": "case01.png",
+        "imageData": None,
+        "imageHeight": 48,
+        "imageWidth": 64,
+    }
+    (plain_dir / "case01.json").write_text(
+        json.dumps(orig_label, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    # Non-label JSON should be skipped cleanly
+    (plain_dir / "config.json").write_text('{"theme": "dark"}', encoding="utf-8")
+
+    # 1. Editable pre-encryption for hospital review/edit
+    hosp_dir = tmp_path / "for_hospital"
+    env = os.environ.copy()
+    env["XAL_MIGRATE_PASS"] = "MigratePass-999"
+    subprocess.run(
+        [
+            str(admin),
+            "encrypt",
+            "--master-pub",
+            str(keys["keys_dir"] / "master-test.pub"),
+            "--sign-pub",
+            str(keys["keys_dir"] / "sign-test.pub"),
+            "--license",
+            str(lic),
+            "--input",
+            str(plain_dir),
+            "--output",
+            str(hosp_dir),
+            "--copy-assets",
+            "--passphrase-env",
+            "XAL_MIGRATE_PASS",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+    assert (hosp_dir / "case01.png").is_file()
+    assert (hosp_dir / "case01.xenc").is_file()
+    assert not (hosp_dir / "case01.json").exists()
+    assert not (hosp_dir / "config.xenc").exists()
+
+    # Verify header metadata and client editable open/modify
+    meta = label_io.read_label_meta(str(hosp_dir / "case01.xenc"))
+    assert meta["project_id"] == "proj-migrate"
+    assert meta["sealed"] is False
+    assert meta["annotated"] is True
+    assert meta["checked"] is True
+    assert meta["shapes"] == 1
+
+    xal_crypto.unlock_with_license(str(lic), "MigratePass-999", remember=False)
+    loaded = LabelFile(str(hosp_dir / "case01.xenc"))
+    assert len(loaded.shapes) == 1
+    assert loaded.shapes[0].label == "腺瘤息肉"
+    assert loaded.other_data["checked"] is True
+
+    # 2. Sealed archive encryption (no license or passphrase needed)
+    archive_dir = tmp_path / "sealed_archive"
+    subprocess.run(
+        [
+            str(admin),
+            "encrypt",
+            "--master-pub",
+            str(keys["keys_dir"] / "master-test.pub"),
+            "--sealed",
+            "--project",
+            "legacy-archive-2025",
+            "--input",
+            str(plain_dir),
+            "--output",
+            str(archive_dir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert (archive_dir / "case01.xenc").is_file()
+    sealed_meta = label_io.read_label_meta(str(archive_dir / "case01.xenc"))
+    assert sealed_meta["sealed"] is True
+    assert sealed_meta["project_id"] == "legacy-archive-2025"
+
+    # Client cannot open sealed archive
+    with pytest.raises(label_io.LabelCryptoError) as exc_info:
+        label_io.load_label_data(str(archive_dir / "case01.xenc"))
+    assert exc_info.value.code in ("file_sealed", "project_mismatch")
+
+    # Company master key decrypts sealed archive cleanly
+    dec_dir = tmp_path / "dec_archive"
+    subprocess.run(
+        [
+            str(admin),
+            "decrypt",
+            "--master-keys",
+            str(keys["keys_dir"]),
+            "--input",
+            str(archive_dir),
+            "--output",
+            str(dec_dir),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    recovered = json.loads((dec_dir / "case01.json").read_text(encoding="utf-8"))
+    assert recovered["shapes"][0]["label"] == "腺瘤息肉"
+    assert recovered["checked"] is True
+
+
