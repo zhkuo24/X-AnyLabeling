@@ -71,6 +71,7 @@ jobs:
         run: >-
           python -m pytest tests/test_labeling/test_encryption.py
           tests/test_labeling/test_empty_label_cleanup.py
+          tests/test_labeling/test_auto_load_dir_labels.py
           tests/test_labeling/test_label_file_load.py
           tests/test_labeling/test_label_file_save.py
           tests/test_utils/test_dicom.py

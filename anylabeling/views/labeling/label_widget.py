@@ -421,6 +421,14 @@ class LabelingWidget(LabelDialog):
             )
         )
         self.load_labels(self._config["labels"])
+        self._default_config_labels = (
+            list(self._config["labels"]) if self._config.get("labels") else []
+        )
+        self._default_config_flags = (
+            list(self._config["flags"]) if self._config.get("flags") else []
+        )
+        self._auto_loaded_labels_path = None
+        self._auto_loaded_flags_path = None
         self.label_dock = QtWidgets.QDockWidget(self.tr("Labels"), self)
         self.label_dock.setObjectName("Labels")
         self.label_dock.setWidget(self.unique_label_list)
@@ -5331,6 +5339,121 @@ class LabelingWidget(LabelDialog):
                     item, label, rgb, LABEL_OPACITY
                 )
 
+    @staticmethod
+    def _find_nearby_config_file(dirpath, filename, max_depth=3):
+        """Find ``filename`` (e.g. ``labels.txt``) in ``dirpath`` or up to
+        ``max_depth`` parent directories, stopping before home/root."""
+        if not dirpath:
+            return None
+        cur = osp.abspath(dirpath)
+        if osp.isfile(cur):
+            cur = osp.dirname(cur)
+        if not osp.isdir(cur):
+            return None
+        home_norm = osp.normcase(osp.abspath(osp.expanduser("~")))
+        for depth in range(max_depth + 1):
+            candidate = osp.join(cur, filename)
+            if osp.isfile(candidate):
+                return candidate
+            parent = osp.dirname(cur)
+            if not parent or parent == cur:
+                break
+            if osp.normcase(parent) == home_norm:
+                break
+            cur = parent
+        return None
+
+    @staticmethod
+    def _read_config_lines(file_path):
+        """Read non-empty, non-comment lines from a UTF-8 (with optional BOM)
+        text file, preserving order and deduplicating."""
+        items = []
+        seen = set()
+        try:
+            with open(file_path, "r", encoding="utf-8-sig") as f:
+                for raw in f:
+                    line = raw.strip()
+                    if not line or line.startswith("#") or line in seen:
+                        continue
+                    seen.add(line)
+                    items.append(line)
+        except OSError as exc:
+            logger.warning(f"Failed to read {file_path}: {exc}")
+            return []
+        return items
+
+    def _auto_load_dir_labels_and_flags(self, dirpath, preserve_current=False):
+        """Auto-load ``labels.txt`` and ``flags.txt`` from ``dirpath`` or its
+        ancestor project root when opening/switching folders.
+
+        Switching from a project with ``labels.txt`` / ``flags.txt`` to one
+        without resets back to the startup config defaults so project presets
+        never leak across projects.
+        """
+        if not dirpath or not self._config.get("auto_load_dir_labels", True):
+            return
+
+        # 1. labels.txt
+        labels_path = self._find_nearby_config_file(dirpath, "labels.txt")
+        if labels_path:
+            if not (
+                preserve_current
+                and labels_path == self._auto_loaded_labels_path
+            ):
+                labels = self._read_config_lines(labels_path)
+                if labels:
+                    self.unique_label_list.clear()
+                    self.load_labels(labels, clear_existing=True)
+                    self.label_dialog.label_list.clear()
+                    self.label_dialog.label_list.addItems(labels)
+                    if self.label_dialog._sort_labels:
+                        self.label_dialog.sort_labels()
+                    self._auto_loaded_labels_path = labels_path
+                    logger.info(
+                        f"Auto-loaded {len(labels)} label(s) from {labels_path}"
+                    )
+        elif self._auto_loaded_labels_path is not None:
+            self.unique_label_list.clear()
+            self.label_dialog.label_list.clear()
+            if self._default_config_labels:
+                self.load_labels(
+                    self._default_config_labels, clear_existing=True
+                )
+                self.label_dialog.label_list.addItems(
+                    self._default_config_labels
+                )
+                if self.label_dialog._sort_labels:
+                    self.label_dialog.sort_labels()
+            self._auto_loaded_labels_path = None
+
+        # 2. flags.txt
+        flags_path = self._find_nearby_config_file(dirpath, "flags.txt")
+        if flags_path:
+            if not (
+                preserve_current and flags_path == self._auto_loaded_flags_path
+            ):
+                flags = self._read_config_lines(flags_path)
+                if flags:
+                    self.image_flags = flags
+                    self.load_flags({k: False for k in flags})
+                    if self._config.get("flag_dock", {}).get("show", True):
+                        self.flag_dock.show()
+                    self._auto_loaded_flags_path = flags_path
+                    logger.info(
+                        f"Auto-loaded {len(flags)} flag(s) from {flags_path}"
+                    )
+        elif self._auto_loaded_flags_path is not None:
+            if self._default_config_flags:
+                self.image_flags = list(self._default_config_flags)
+                self.load_flags({k: False for k in self.image_flags})
+                if self._config.get("flag_dock", {}).get("show", True):
+                    self.flag_dock.show()
+            else:
+                self.image_flags = None
+                self.flag_widget.clear()
+                self.flag_dock.hide()
+            self._auto_loaded_flags_path = None
+
     def _update_shape_color(self, shape):
         # AI-inferred shapes keep their distinct visual style so they can
         # be told apart from manual annotations during review.
@@ -6590,6 +6713,9 @@ class LabelingWidget(LabelDialog):
                     self.tr("No such file: <b>%s</b>") % filename,
                 )
                 return False
+
+            if not self.image_list:
+                self._auto_load_dir_labels_and_flags(osp.dirname(filename))
 
             # Resolve matching annotation file path (.json or .xenc)
             label_file = label_io.resolve_label_path(filename, self.output_dir)
@@ -8261,6 +8387,8 @@ class LabelingWidget(LabelDialog):
             self.actions.open_next_unchecked_image.setEnabled(True)
             self.actions.open_prev_unchecked_image.setEnabled(True)
 
+        if valid_files:
+            self._auto_load_dir_labels_and_flags(osp.dirname(valid_files[0]))
         self.toggle_actions(True)
         self.open_next_image()
 
@@ -8291,6 +8419,9 @@ class LabelingWidget(LabelDialog):
             else None
         )
         self.last_open_dir = dirpath
+        self._auto_load_dir_labels_and_flags(
+            dirpath, preserve_current=preserve_current
+        )
         self.filename = None
         all_image_files = list(utils.scan_all_images(dirpath))
         visible_files = []
