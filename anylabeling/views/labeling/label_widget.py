@@ -5125,6 +5125,10 @@ class LabelingWidget(LabelDialog):
             flag = item.checkState() == Qt.CheckState.Checked
             flags[key] = flag
         self.other_data[CHECKED_FIELD] = self._annotation_checked()
+        if self._config.get(
+            "delete_empty_label_file", True
+        ) and self._is_annotation_empty(shapes, flags):
+            return self._remove_empty_label_file(filename, self.image_path)
         try:
             image_path = osp.relpath(self.image_path, osp.dirname(filename))
             image_data = (
@@ -5535,6 +5539,44 @@ class LabelingWidget(LabelDialog):
         finally:
             self._label_save_depth -= 1
 
+    def _is_annotation_empty(self, shapes, flags):
+        """Return True when an annotation has no shapes, flags, description,
+        or checked mark."""
+        if shapes:
+            return False
+        if flags and any(bool(v) for v in flags.values()):
+            return False
+        if self._annotation_checked():
+            return False
+        description = self.other_data.get("description", "")
+        if isinstance(description, str) and description.strip():
+            return False
+        return True
+
+    def _remove_empty_label_file(self, filename, source_image):
+        """Remove a now-empty label file from disk and uncheck its list item."""
+        try:
+            if filename and osp.exists(filename):
+                os.remove(filename)
+                logger.info(f"Empty label file is removed: {filename}")
+        except OSError as e:
+            self.error_message(
+                self.tr("Error saving label data"), self.tr("<b>%s</b>") % e
+            )
+            return False
+        self.label_file = None
+        items = self.file_list_widget.findItems(
+            source_image, Qt.MatchFlag.MatchExactly
+        )
+        if len(items) > 0:
+            if len(items) != 1:
+                raise RuntimeError("There are duplicate files.")
+            items[0].setCheckState(Qt.CheckState.Unchecked)
+            self._set_file_item_checked(items[0], False)
+        if hasattr(self, "actions") and hasattr(self.actions, "delete_file"):
+            self.actions.delete_file.setEnabled(False)
+        return True
+
     def _save_labels_impl(self, filename):
         label_file = LabelFile()
         # Get current shapes
@@ -5559,6 +5601,10 @@ class LabelingWidget(LabelDialog):
         filename, source_image, image_width, image_height, image_data = (
             self._label_save_target(filename)
         )
+        if self._config.get(
+            "delete_empty_label_file", True
+        ) and self._is_annotation_empty(shapes, flags):
+            return self._remove_empty_label_file(filename, source_image)
         try:
             image_path = osp.relpath(source_image, osp.dirname(filename))
             if osp.dirname(filename) and not osp.exists(osp.dirname(filename)):
@@ -5585,6 +5631,10 @@ class LabelingWidget(LabelDialog):
                 self._set_file_item_checked(
                     items[0], self._annotation_checked()
                 )
+            if hasattr(self, "actions") and hasattr(
+                self.actions, "delete_file"
+            ):
+                self.actions.delete_file.setEnabled(True)
             # disable allows next and previous image to proceed
             # self.filename = filename
             return True
@@ -7936,7 +7986,9 @@ class LabelingWidget(LabelDialog):
             os.remove(label_file)
             logger.info(f"Label file is removed: {label_file}")
 
-            item = self.file_list_widget.currentItem()
+            item = (
+                self._current_file_item() or self.file_list_widget.currentItem()
+            )
             if item is not None:
                 item.setCheckState(Qt.CheckState.Unchecked)
                 self._set_file_item_checked(item, False)

@@ -474,7 +474,8 @@ def test_secure_build_gui_menus_clipboard_and_preview(crypto_env, monkeypatch):
         finally:
             preview.close()
     finally:
-        win.close()
+        win.hide()
+        win.deleteLater()
         app.processEvents()
         set_work_directory(prev_work_dir)
 
@@ -623,5 +624,101 @@ def test_admin_encrypt_existing_json_editable_and_sealed(crypto_env):
     recovered = json.loads((dec_dir / "case01.json").read_text(encoding="utf-8"))
     assert recovered["shapes"][0]["label"] == "腺瘤息肉"
     assert recovered["checked"] is True
+
+
+def test_secure_mode_delete_last_shape_removes_xenc_and_unchecks(
+    crypto_env, monkeypatch
+):
+    xal_crypto = crypto_env["xal_crypto"]
+    admin = crypto_env["admin"]
+    keys = crypto_env["keys"]
+    tmp_path = crypto_env["tmp_path"]
+
+    lic = _issue_license(
+        admin,
+        keys["sign_key_path"],
+        project="proj-cleanup",
+        org="Hospital C",
+        expires="2030-12-31",
+        passphrase="CleanupPass-999",
+        out_path=tmp_path / "cleanup.xlic",
+    )
+    xal_crypto.unlock_with_license(str(lic), "CleanupPass-999", False)
+
+    from PyQt6 import QtCore, QtWidgets
+    from anylabeling import config as config_module
+    from anylabeling.config import get_config, get_work_directory, set_work_directory
+    from anylabeling.views.labeling.shape import Shape
+    from anylabeling.views.mainwindow import MainWindow
+
+    img_dir = tmp_path / "frames"
+    img_dir.mkdir()
+    img_path = img_dir / "001.png"
+    _create_dummy_image(img_path)
+    xenc_path = img_path.with_suffix(".xenc")
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    prev_work_dir = get_work_directory()
+    set_work_directory(str(tmp_path / "work"))
+    rc_path = tmp_path / "work" / ".xanylabelingrc"
+    rc_path.parent.mkdir(parents=True, exist_ok=True)
+    rc_path.write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(config_module, "current_config_file", str(rc_path))
+    cfg = get_config(config_file_or_yaml=str(rc_path))
+    cfg["auto_save"] = True
+    cfg["delete_empty_label_file"] = True
+    cfg["exif_scan_enabled"] = False
+    win = MainWindow(app, config=cfg, filename=str(img_dir))
+    win.show()
+    app.processEvents()
+    view = win.labeling_widget.view
+
+    try:
+        item = view._current_file_item()
+        assert item is not None
+        assert item.checkState() == QtCore.Qt.CheckState.Unchecked
+        assert not xenc_path.exists()
+
+        shape = Shape(label="guidewire", shape_type="rectangle")
+        for x, y in ((4, 4), (30, 4), (30, 30), (4, 30)):
+            shape.add_point(QtCore.QPointF(x, y))
+        shape.close()
+        view.canvas.shapes.append(shape)
+        view.canvas.store_shapes()
+        view.add_label(shape)
+        view.set_dirty()
+
+        assert xenc_path.exists(), (
+            f"missing {xenc_path}; dir={list(img_dir.iterdir())} "
+            f"image_path={view.image_path!r} dirty={view.dirty} "
+            f"auto_save={view._config.get('auto_save')}"
+        )
+        assert not img_path.with_suffix(".json").exists()
+        assert item.checkState() == QtCore.Qt.CheckState.Checked
+
+        # Deleting the only shape removes .xenc and unchecks the item
+        view.canvas.selected_shapes = [shape]
+        view.delete_selected_shape()
+
+        assert not xenc_path.exists()
+        assert item.checkState() == QtCore.Qt.CheckState.Unchecked
+        assert view.label_file is None
+
+        # Re-adding a shape recreates .xenc and re-checks the item
+        shape2 = Shape(label="guidewire", shape_type="rectangle")
+        for x, y in ((4, 4), (30, 4), (30, 30), (4, 30)):
+            shape2.add_point(QtCore.QPointF(x, y))
+        shape2.close()
+        view.canvas.shapes.append(shape2)
+        view.add_label(shape2)
+        view.set_dirty()
+        assert xenc_path.exists()
+        assert item.checkState() == QtCore.Qt.CheckState.Checked
+    finally:
+        win.hide()
+        win.deleteLater()
+        app.processEvents()
+        set_work_directory(prev_work_dir)
+
 
 
