@@ -356,31 +356,14 @@ jobs:
           EOF
 
           if gh api "repos/${GH_REPO}/releases/tags/${RELEASE_TAG}" > release.json 2>/dev/null; then
-            gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/${RELEASE_TAG}" \
-              -f sha="$SOURCE_SHA" -F force=true > /dev/null
-            gh release upload "$RELEASE_TAG" release-assets/* --clobber
-            gh release edit "$RELEASE_TAG" \
-              --title "X-AnyLabeling 安全加密版（最新正式构建）" \
-              --notes-file release-notes.md \
-              --latest
-          else
-            gh release create "$RELEASE_TAG" release-assets/* \
-              --target "$SOURCE_SHA" \
-              --title "X-AnyLabeling 安全加密版（最新正式构建）" \
-              --notes-file release-notes.md \
-              --latest
+            gh release delete "$RELEASE_TAG" --cleanup-tag --yes
+            sleep 2
           fi
-
-          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > published-assets.txt
-          while IFS= read -r name; do
-            if [ -n "$name" ] \
-              && [ "$name" != "$WIN_ASSET" ] \
-              && [ "$name" != "${WIN_ASSET}.sha256" ] \
-              && [ "$name" != "$MAC_ASSET" ] \
-              && [ "$name" != "${MAC_ASSET}.sha256" ]; then
-              gh release delete-asset "$RELEASE_TAG" "$name" --yes
-            fi
-          done < published-assets.txt
+          gh release create "$RELEASE_TAG" release-assets/* \
+            --target "$SOURCE_SHA" \
+            --title "X-AnyLabeling 安全加密版 ${version} (${short})" \
+            --notes-file release-notes.md \
+            --latest
 
           {
             echo "### 安全加密版最新下载"

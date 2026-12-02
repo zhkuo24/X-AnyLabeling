@@ -5125,10 +5125,14 @@ class LabelingWidget(LabelDialog):
             flag = item.checkState() == Qt.CheckState.Checked
             flags[key] = flag
         self.other_data[CHECKED_FIELD] = self._annotation_checked()
-        if self._config.get(
-            "delete_empty_label_file", True
-        ) and self._is_annotation_empty(shapes, flags):
-            return self._remove_empty_label_file(filename, self.image_path)
+        if (
+            not shapes
+            and self._config.get("delete_empty_label_file", True)
+            and LabelingWidget._is_annotation_empty(self, shapes, flags)
+        ):
+            return LabelingWidget._remove_empty_label_file(
+                self, filename, self.image_path
+            )
         try:
             image_path = osp.relpath(self.image_path, osp.dirname(filename))
             image_data = (
