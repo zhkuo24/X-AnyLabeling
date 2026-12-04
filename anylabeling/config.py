@@ -125,6 +125,16 @@ def normalize_user_config(config):
                 shortcuts[key] = _normalize_multi_shortcut_value(value)
             else:
                 shortcuts[key] = _normalize_shortcut_value(value)
+        # Free Q/E in configurations saved with the old AI point defaults.
+        for point_key, navigation_key, old_binding in (
+            ("auto_labeling_add_point", "open_prev_annotated", "Q"),
+            ("auto_labeling_remove_point", "open_next_annotated", "E"),
+        ):
+            if (
+                navigation_key not in shortcuts
+                and (shortcuts.get(point_key) or "").upper() == old_binding
+            ):
+                shortcuts[point_key] = f"Alt+{old_binding}"
     return normalized
 
 

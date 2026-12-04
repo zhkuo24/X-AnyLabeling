@@ -72,6 +72,12 @@ class SettingsRuntimeApplier:
             "shortcuts.delete_image_file": self._widget.actions.delete_image_file,
             "shortcuts.open_next": self._widget.actions.open_next_image,
             "shortcuts.open_prev": self._widget.actions.open_prev_image,
+            "shortcuts.open_next_annotated": (
+                self._widget.actions.open_next_annotated_image
+            ),
+            "shortcuts.open_prev_annotated": (
+                self._widget.actions.open_prev_annotated_image
+            ),
             "shortcuts.open_next_unchecked": self._widget.actions.open_next_unchecked_image,
             "shortcuts.open_prev_unchecked": self._widget.actions.open_prev_unchecked_image,
             "shortcuts.toggle_annotation_checked": self._widget.actions.toggle_annotation_checked,
@@ -119,6 +125,9 @@ class SettingsRuntimeApplier:
             "shortcuts.toggle_auto_use_last_label": self._widget.actions.auto_use_last_label_mode,
             "shortcuts.toggle_auto_use_last_gid": self._widget.actions.auto_use_last_gid_mode,
             "shortcuts.toggle_visibility_shapes": self._widget.actions.visibility_shapes_mode,
+            "shortcuts.toggle_global_annotation_visibility": (
+                self._widget.actions.hide_annotations
+            ),
             "shortcuts.toggle_compare_view": self._widget.actions.toggle_compare_view,
             "shortcuts.auto_label": self._widget.actions.toggle_auto_labeling_widget,
             "shortcuts.auto_run": self._widget.actions.run_all_images,

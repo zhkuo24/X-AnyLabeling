@@ -482,14 +482,14 @@ class AutoLabelingWidget(QWidget):
             self._format_button_with_shortcut(
                 self.button_add_point.text(),
                 shortcuts.get("auto_labeling_add_point"),
-                "q",
+                "Alt+Q",
             )
         )
         self.button_remove_point.setText(
             self._format_button_with_shortcut(
                 self.button_remove_point.text(),
                 shortcuts.get("auto_labeling_remove_point"),
-                "e",
+                "Alt+E",
             )
         )
         self.button_clear.setText(

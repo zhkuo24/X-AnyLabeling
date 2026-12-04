@@ -2293,6 +2293,18 @@ Press Enter to search.</source>
       <translation>打开上一张图像</translation>
     </message>
     <message>
+      <source>Next Annotated Image</source>
+      <translation>下一帧已标注图像</translation>
+    </message>
+    <message>
+      <source>Previous Annotated Image</source>
+      <translation>上一帧已标注图像</translation>
+    </message>
+    <message>
+      <source>Hide Annotations Across Images</source>
+      <translation>跨图像隐藏标注</translation>
+    </message>
+    <message>
       <location filename="../../views/labeling/label_widget.py" line="632" />
       <source>Next Unchecked Image</source>
       <translation>下一张未检查的图像</translation>
@@ -5549,6 +5561,18 @@ Results have been saved to:
   </context>
   <context>
     <name>SettingsDialog</name>
+    <message>
+      <source>Next Annotated Image</source>
+      <translation>下一帧已标注图像</translation>
+    </message>
+    <message>
+      <source>Previous Annotated Image</source>
+      <translation>上一帧已标注图像</translation>
+    </message>
+    <message>
+      <source>Hide Annotations Across Images</source>
+      <translation>跨图像隐藏标注</translation>
+    </message>
     <message>
       <location filename="../../views/labeling/settings/schema.py" line="43" />
       <source>Shortcuts</source>

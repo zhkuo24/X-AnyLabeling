@@ -158,6 +158,8 @@ shortcuts:
 
   open_next: D
   open_prev: A
+  open_next_annotated: E
+  open_prev_annotated: Q
   open_next_unchecked: Ctrl+Shift+D
   open_prev_unchecked: Ctrl+Shift+A
   toggle_annotation_checked: Ctrl+Alt+K
@@ -210,6 +212,7 @@ shortcuts:
   toggle_auto_use_last_label: Ctrl+Y
   toggle_auto_use_last_gid: Ctrl+Shift+G
   toggle_visibility_shapes: Ctrl+H
+  toggle_global_annotation_visibility: Ctrl+Shift+H
   toggle_compare_view: Ctrl+Alt+C
 
   auto_label: Ctrl+A
@@ -217,8 +220,8 @@ shortcuts:
   loop_thru_labels: Ctrl+Shift+N
   loop_select_labels: Ctrl+Shift+C
 
-  auto_labeling_add_point: Q
-  auto_labeling_remove_point: E
+  auto_labeling_add_point: Alt+Q
+  auto_labeling_remove_point: Alt+E
   auto_labeling_run: I
   auto_labeling_clear: B
   auto_labeling_finish_object: F

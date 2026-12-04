@@ -153,6 +153,7 @@ class Canvas(
         self._space_pan_suppress_until_release = False
         # Hold-H peek. Display only; never written to the annotation or config.
         self._image_peek = False
+        self.annotations_hidden = False
         self._peek_filter_window = None
         self._vertex_erasing = False
         self._vertex_eraser_cursor_cache = None
@@ -555,12 +556,22 @@ class Canvas(
             return
         if self._image_peek == enabled:
             return
-        if enabled and self.moving_shape:
-            self.store_moving_shape()
-        if enabled and self._rotation_drag_shape is not None:
-            self._finish_rotation_handle_drag()
         self._image_peek = enabled
-        if enabled:
+        self._refresh_annotation_visibility()
+
+    def set_annotations_hidden(self, hidden):
+        if hidden and self._brush_stroke_dirty:
+            return
+        self.annotations_hidden = hidden
+        self._refresh_annotation_visibility()
+
+    def _refresh_annotation_visibility(self):
+        hidden = self.annotations_hidden or self._image_peek
+        if hidden and self.moving_shape:
+            self.store_moving_shape()
+        if hidden and self._rotation_drag_shape is not None:
+            self._finish_rotation_handle_drag()
+        if hidden:
             self.h_shape = None
             self.prev_h_shape = None
             self.h_vertex = None
@@ -575,9 +586,10 @@ class Canvas(
             self.selected_shapes_copy = []
         self.update()
 
-    def _peek_blocks_edit_input(self):
-        """Block edits while peeking. Drawing and space-pan still run."""
-        return self._image_peek and not self.drawing()
+    def _hidden_annotations_block_edits(self):
+        return (
+            self.annotations_hidden or self._image_peek
+        ) and not self.drawing()
 
     def is_visible(self, shape):
         """Check if a shape is visible"""
@@ -1844,7 +1856,10 @@ class Canvas(
             ev.accept()
             return
 
-        if self._peek_blocks_edit_input() and not self._brush_stroke_dirty:
+        if (
+            self._hidden_annotations_block_edits()
+            and not self._brush_stroke_dirty
+        ):
             ev.accept()
             return
 
@@ -2454,7 +2469,7 @@ class Canvas(
             if self._space_pressed and self._start_space_pan(ev.position()):
                 ev.accept()
                 return
-        if self._peek_blocks_edit_input():
+        if self._hidden_annotations_block_edits():
             ev.accept()
             return
 
@@ -2716,7 +2731,7 @@ class Canvas(
             ev.accept()
             return
 
-        if self._peek_blocks_edit_input() and not (
+        if self._hidden_annotations_block_edits() and not (
             self.is_brush_mode and self._brush_stroke_dirty
         ):
             ev.accept()
@@ -2803,7 +2818,7 @@ class Canvas(
         ):
             ev.accept()
             return
-        if self._peek_blocks_edit_input():
+        if self._hidden_annotations_block_edits():
             ev.accept()
             return
 
@@ -3870,9 +3885,10 @@ class Canvas(
         # below (masks, shapes, degrees, groups, brush overlays). Image text
         # labels are restored to full opacity before being painted.
         p.setOpacity(self.shape_opacity)
+        annotations_visible = not (self.annotations_hidden or self._image_peek)
 
         # Draw KIE linking
-        if self.show_linking and not self._image_peek:
+        if self.show_linking and annotations_visible:
             pen = QtGui.QPen(QtGui.QColor("#AAAAAA"), 2, Qt.PenStyle.SolidLine)
             p.setPen(pen)
             gid2point = {}
@@ -3935,7 +3951,7 @@ class Canvas(
         # Draw shape masks. Unselected interiors follow Show Masks.
         # A selected contour is filled only when fill_selected is on, so
         # vertex editing can leave the image uncovered.
-        if (self.show_masks or self.fill_selected) and not self._image_peek:
+        if (self.show_masks or self.fill_selected) and annotations_visible:
             for shape in self.shapes:
                 if not shape.visible:
                     continue
@@ -4044,9 +4060,7 @@ class Canvas(
                 p.drawPath(mask_path)
 
         # Draw degrees
-        for shape in self.shapes:
-            if self._image_peek:
-                break
+        for shape in self.shapes if annotations_visible else ():
             if (
                 shape.selected or not self._hide_backround
             ) and self.is_visible(shape):
@@ -4136,7 +4150,7 @@ class Canvas(
                     p.drawPath(cp)
                     p.fillPath(cp, QtGui.QColor(255, 153, 0, 255))
 
-        if not self._image_peek:
+        if annotations_visible:
             self._paint_rotation_handles(p)
             self._paint_groups(p)
             # Live brush overlays cover the image, so the peek hides them too.
@@ -4163,7 +4177,7 @@ class Canvas(
                 p.setPen(pen)
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawLine(QtCore.QLineF(self.line[1], self.current.points[0]))
-        if self.selected_shapes_copy and not self._image_peek:
+        if self.selected_shapes_copy and annotations_visible:
             for s in self.selected_shapes_copy:
                 s.paint(p)
 
@@ -4196,7 +4210,7 @@ class Canvas(
         p.setOpacity(1.0)
 
         # Draw texts
-        if self.show_texts and not self._image_peek:
+        if self.show_texts and annotations_visible:
             text_color = "#FFFFFF"
             background_color = "#007BFF"
             p.setFont(
@@ -4258,7 +4272,7 @@ class Canvas(
                     )
 
         # Draw labels
-        if self.show_labels and not self._image_peek:
+        if self.show_labels and annotations_visible:
             p.setFont(
                 QtGui.QFont(
                     "Arial", int(max(6.0, int(round(8.0 / Shape.scale))))
@@ -4400,7 +4414,7 @@ class Canvas(
             )
 
         # Draw attributes
-        if self.show_attributes and not self._image_peek:
+        if self.show_attributes and annotations_visible:
             font_size = int(max(8.0, int(round(10.0 / Shape.scale))))
             font = QtGui.QFont("Arial", font_size, QtGui.QFont.Weight.Bold)
             p.setFont(font)
@@ -5080,7 +5094,7 @@ class Canvas(
 
     def move_by_keyboard(self, offset):
         """Move selected shapes by an offset (using keyboard)"""
-        if self._image_peek:
+        if self._hidden_annotations_block_edits():
             return
         if self.selected_shapes:
             group_shapes = self._active_group_shapes()
@@ -5094,7 +5108,7 @@ class Canvas(
 
     def rotate_by_keyboard(self, theta):
         """Rotate selected shapes by an theta (using keyboard)"""
-        if self._image_peek:
+        if self._hidden_annotations_block_edits():
             return
         if self.selected_shapes:
             rotating_shape = False
@@ -5155,7 +5169,7 @@ class Canvas(
             elif modifiers == QtCore.Qt.KeyboardModifier.AltModifier:
                 self.snapping = False
         elif self.editing():
-            if self._image_peek:
+            if self._hidden_annotations_block_edits():
                 # Ctrl+H remains the visibility shortcut. Do not accept it.
                 if (
                     key == QtCore.Qt.Key.Key_H

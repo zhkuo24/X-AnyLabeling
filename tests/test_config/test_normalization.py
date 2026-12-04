@@ -49,6 +49,25 @@ for module_name in INSERTED_MODULES:
 
 class TestConfigNormalization(unittest.TestCase):
 
+    def test_legacy_ai_point_shortcuts_free_keys_for_navigation(self):
+        normalized = normalize_user_config(
+            {
+                "shortcuts": {
+                    "auto_labeling_add_point": "q",
+                    "auto_labeling_remove_point": "E",
+                    "open_next_annotated": "Shift+E",
+                }
+            }
+        )
+        self.assertEqual(
+            normalized["shortcuts"],
+            {
+                "auto_labeling_add_point": "Alt+Q",
+                "auto_labeling_remove_point": "E",
+                "open_next_annotated": "Shift+E",
+            },
+        )
+
     def test_normalize_legacy_keys_and_shortcuts(self):
         user_config = {
             "epsilon": 8.5,

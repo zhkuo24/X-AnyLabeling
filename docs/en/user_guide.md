@@ -777,6 +777,8 @@ You can also update shortcuts in the GUI: open Settings with `Ctrl+0`, then edit
 |-----------------------|--------------------------------------------------|--------------------------------------------|
 | `d`                   | Next Image                                       |                                            |
 | `a`                   | Previous Image                                   |                                            |
+| `q`                   | Previous Annotated Image                         | Skips images without annotations           |
+| `e`                   | Next Annotated Image                             | Skips images without annotations           |
 | `Ctrl+Shift+d`        | Next Unchecked Annotation                        | Uses the label JSON `checked` field        |
 | `Ctrl+Shift+a`        | Previous Unchecked Annotation                    | Uses the label JSON `checked` field        |
 | `Ctrl+Alt+k`          | Toggle Annotation Check Status                   | Saved as `checked` in the label JSON        |
@@ -791,8 +793,8 @@ You can also update shortcuts in the GUI: open Settings with `Ctrl+0`, then edit
 | `Shift+s`             | Create Line Strip Shape                          |                                            |
 | `Shift+c`             | Create Circle Shape                              |                                            |
 | `i`                   | Run AI Model Inference                           | If model loaded                            |
-| `q`                   | Add Positive Point (SAM)                         | SAM Interactive Segmentation Mode          |
-| `e`                   | Add Negative Point (SAM)                         | SAM Interactive Segmentation Mode          |
+| `Alt+q`               | Add Positive Point (SAM)                         | SAM Interactive Segmentation Mode          |
+| `Alt+e`               | Add Negative Point (SAM)                         | SAM Interactive Segmentation Mode          |
 | `b`                   | Clear Points (SAM)                               | SAM Interactive Segmentation Mode          |
 | `f`                   | Finalize Shape (SAM)                             | SAM Interactive Segmentation Mode          |
 | `g`                   | Group Selected Shapes                            | Assigns next available group ID            |
@@ -822,6 +824,7 @@ You can also update shortcuts in the GUI: open Settings with `Ctrl+0`, then edit
 | `Ctrl+d`              | Duplicate Selection                              | Creates copy of selected shape(s)          |
 | `Ctrl+g`              | Show Statistics (Overview Window)                | Opens Data Statistics Tool                 |
 | `Ctrl+h`              | Toggle All Shapes Visibility                     | Show/Hide all annotations on canvas        |
+| `Ctrl+Shift+h`        | Toggle Annotations Across Images                 | The display setting stays set across images |
 | `Ctrl+p`              | Toggle Keep Previous Annotation                  | Reuses the previous frame's annotations    |
 | `Ctrl+y`              | Toggle 'Use Last Label'                          | Auto-fills next shape with previous label  |
 | `Ctrl+Shift+g`        | Toggle 'Use Last Group ID'                       | Reuses the previous group ID               |

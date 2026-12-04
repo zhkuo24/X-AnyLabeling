@@ -341,14 +341,14 @@
      <item>
       <widget class="QPushButton" name="button_add_point">
        <property name="text">
-        <string>Point (q)</string>
+        <string>Point (Alt+Q)</string>
        </property>
       </widget>
      </item>
      <item>
       <widget class="QPushButton" name="button_remove_point">
        <property name="text">
-        <string>Point (e)</string>
+        <string>Point (Alt+E)</string>
        </property>
       </widget>
      </item>

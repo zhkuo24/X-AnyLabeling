@@ -24,13 +24,13 @@ except Exception:
 class TestSettingsSchema(unittest.TestCase):
 
     def test_field_count(self):
-        self.assertEqual(len(SETTING_FIELDS), 128)
+        self.assertEqual(len(SETTING_FIELDS), 131)
 
     def test_shortcut_and_non_shortcut_count(self):
         shortcut_fields = [
             field for field in SETTING_FIELDS if field.primary == "Shortcuts"
         ]
-        self.assertEqual(len(shortcut_fields), 77)
+        self.assertEqual(len(shortcut_fields), 80)
         self.assertEqual(len(SETTING_FIELDS) - len(shortcut_fields), 51)
 
     def test_defaults_cover_all_keys(self):
@@ -41,6 +41,12 @@ class TestSettingsSchema(unittest.TestCase):
         self.assertEqual(defaults["canvas.brush.simplify_epsilon"], 1.0)
         self.assertFalse(defaults["canvas.mask.fill_selected"])
         self.assertTrue(defaults["canvas.mask.edit_outline_dashed"])
+        self.assertEqual(defaults["shortcuts.open_prev_annotated"], "Q")
+        self.assertEqual(defaults["shortcuts.open_next_annotated"], "E")
+        self.assertEqual(
+            defaults["shortcuts.toggle_global_annotation_visibility"],
+            "Ctrl+Shift+H",
+        )
 
     def test_included_and_excluded_keys(self):
         expected_keys = {
@@ -107,7 +113,7 @@ class TestSettingsSchema(unittest.TestCase):
         self.assertIn("shape.line_width", shape_keys)
         self.assertEqual(
             len(shortcut_fields),
-            77,
+            80,
         )
         for key in SETTINGS_SHORTCUT_KEYS_CORE:
             self.assertIn(key, [field.key for field in shortcut_fields])

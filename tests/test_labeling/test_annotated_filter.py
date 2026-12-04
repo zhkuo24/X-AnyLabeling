@@ -15,7 +15,7 @@ os.environ["XDG_CONFIG_HOME"] = _SETTINGS_ROOT
 atexit.register(shutil.rmtree, _SETTINGS_ROOT, ignore_errors=True)
 
 try:
-    from PyQt6 import QtGui, QtTest, QtWidgets
+    from PyQt6 import QtCore, QtGui, QtTest, QtWidgets
 
     from anylabeling import config as anylabeling_config
     from anylabeling.config import get_config, set_work_directory
@@ -81,13 +81,13 @@ class TestFilteredFileSelection(unittest.TestCase):
 class TestAnnotatedOnlyFilterIntegration(unittest.TestCase):
 
     @staticmethod
-    def _write_label(label_path, image_path):
+    def _write_label(label_path, image_path, shapes=()):
         label_path.write_text(
             json.dumps(
                 {
                     "version": "5.0.0",
                     "flags": {},
-                    "shapes": [],
+                    "shapes": list(shapes),
                     "imagePath": Path(image_path).name,
                     "imageData": None,
                     "imageHeight": 32,
@@ -184,6 +184,62 @@ class TestAnnotatedOnlyFilterIntegration(unittest.TestCase):
             for i in range(self.view.file_list_widget.count())
             if not self.view.file_list_widget.item(i).isHidden()
         ]
+
+    def test_q_and_e_jump_to_saved_annotations(self):
+        QtWidgets.QApplication.setActiveWindow(self.window)
+        canvas = self.view.canvas
+        canvas.setFocus()
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_Q)
+        self.assertEqual(self.view.filename, self.frames[0])
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_E)
+        self.assertEqual(self.view.filename, self.frames[2])
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_Q)
+        self.assertEqual(self.view.filename, self.frames[0])
+
+        with mock.patch.object(self.view, "may_continue", return_value=False):
+            QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_E)
+        self.assertEqual(self.view.filename, self.frames[0])
+
+    def test_global_annotation_visibility_survives_frame_changes(self):
+        polygon = {
+            "label": "target",
+            "points": [[2, 2], [20, 2], [20, 20]],
+            "shape_type": "polygon",
+        }
+        hidden_polygon = {**polygon, "label": "hidden", "visible": False}
+        for index in (0, 2):
+            path = Path(self.frames[index])
+            self._write_label(
+                path.with_suffix(".json"), path, [polygon, hidden_polygon]
+            )
+        self.assertTrue(self.view.load_file(self.frames[0]))
+        canvas = self.view.canvas
+        QtWidgets.QApplication.setActiveWindow(self.window)
+        canvas.setFocus()
+        shortcut_modifiers = (
+            QtCore.Qt.KeyboardModifier.ControlModifier
+            | QtCore.Qt.KeyboardModifier.ShiftModifier
+        )
+
+        shown = canvas.grab().toImage()
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_H, shortcut_modifiers)
+        self.assertTrue(self.view.actions.hide_annotations.isChecked())
+        self.assertNotEqual(shown, canvas.grab().toImage())
+        self.assertFalse(self.view.dirty)
+
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_E)
+        self.assertEqual(self.view.filename, self.frames[2])
+        hidden = canvas.grab().toImage()
+        self.assertEqual(
+            [shape.visible for shape in canvas.shapes], [True, False]
+        )
+        QtTest.QTest.keyClick(canvas, QtCore.Qt.Key.Key_H, shortcut_modifiers)
+        self.assertFalse(self.view.actions.hide_annotations.isChecked())
+        self.assertNotEqual(hidden, canvas.grab().toImage())
+        self.assertEqual(
+            [shape.visible for shape in canvas.shapes], [True, False]
+        )
+        self.assertFalse(self.view.dirty)
 
     def test_filter_search_navigation_and_playback_stay_consistent(self):
         self._select_frame(self.frames[1])

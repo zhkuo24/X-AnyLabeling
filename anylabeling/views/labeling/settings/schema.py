@@ -418,17 +418,26 @@ def _shortcut_label(short_key: str) -> str:
         "open_next": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Switch Next Image"
         ),
+        "open_next_annotated": QT_TRANSLATE_NOOP(
+            SETTINGS_TRANSLATION_CONTEXT, "Next Annotated Image"
+        ),
         "open_next_unchecked": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Switch Next Unchecked Image"
         ),
         "open_prev": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Switch Prev Image"
         ),
+        "open_prev_annotated": QT_TRANSLATE_NOOP(
+            SETTINGS_TRANSLATION_CONTEXT, "Previous Annotated Image"
+        ),
         "open_prev_unchecked": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Switch Prev Unchecked Image"
         ),
         "toggle_annotation_checked": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Toggle Annotation Checked"
+        ),
+        "toggle_global_annotation_visibility": QT_TRANSLATE_NOOP(
+            SETTINGS_TRANSLATION_CONTEXT, "Hide Annotations Across Images"
         ),
         "auto_labeling_add_point": QT_TRANSLATE_NOOP(
             SETTINGS_TRANSLATION_CONTEXT, "Add Point"
@@ -1198,8 +1207,10 @@ def _shortcut_category_map() -> dict[str, tuple[str, ...]]:
             "save_as",
             "save_to",
             "open_next",
+            "open_next_annotated",
             "open_next_unchecked",
             "open_prev",
+            "open_prev_annotated",
             "open_prev_unchecked",
             "toggle_annotation_checked",
         ),
@@ -1244,6 +1255,7 @@ def _shortcut_category_map() -> dict[str, tuple[str, ...]]:
             "toggle_auto_use_last_gid",
             "toggle_auto_use_last_label",
             "toggle_compare_view",
+            "toggle_global_annotation_visibility",
             "toggle_keep_prev_mode",
             "toggle_visibility_shapes",
             "zoom_in",

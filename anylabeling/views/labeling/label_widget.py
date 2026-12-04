@@ -726,6 +726,22 @@ class LabelingWidget(LabelDialog):
             self.tr("Open prev image"),
             enabled=False,
         )
+        open_next_annotated_image = action(
+            self.tr("Next Annotated Image"),
+            lambda: self._open_matching_image(
+                1, self._file_item_has_annotation
+            ),
+            shortcuts["open_next_annotated"],
+            enabled=False,
+        )
+        open_prev_annotated_image = action(
+            self.tr("Previous Annotated Image"),
+            lambda: self._open_matching_image(
+                -1, self._file_item_has_annotation
+            ),
+            shortcuts["open_prev_annotated"],
+            enabled=False,
+        )
         open_next_unchecked_image = action(
             self.tr("Next Unchecked Image"),
             self.open_next_unchecked_image,
@@ -887,6 +903,13 @@ class LabelingWidget(LabelDialog):
             checkable=True,
             checked=self._config["show_shapes"],
         )
+        hide_annotations = action(
+            self.tr("Hide Annotations Across Images"),
+            self.set_annotations_hidden,
+            shortcuts["toggle_global_annotation_visibility"],
+            checkable=True,
+        )
+        hide_annotations.setAutoRepeat(False)
 
         create_mode = action(
             self.tr("Create Polygons"),
@@ -1991,6 +2014,7 @@ class LabelingWidget(LabelDialog):
             auto_use_last_gid_mode=auto_use_last_gid_mode,
             use_system_clipboard=use_system_clipboard,
             visibility_shapes_mode=visibility_shapes_mode,
+            hide_annotations=hide_annotations,
             run_all_images=run_all_images,
             union_selection=union_selection,
             delete=delete,
@@ -2092,6 +2116,8 @@ class LabelingWidget(LabelDialog):
             zoom_actions=zoom_actions,
             open_next_image=open_next_image,
             open_prev_image=open_prev_image,
+            open_next_annotated_image=open_next_annotated_image,
+            open_prev_annotated_image=open_prev_annotated_image,
             open_next_unchecked_image=open_next_unchecked_image,
             open_prev_unchecked_image=open_prev_unchecked_image,
             open_chatbot=open_chatbot,
@@ -2304,6 +2330,8 @@ class LabelingWidget(LabelDialog):
                 open_,
                 open_next_image,
                 open_prev_image,
+                open_next_annotated_image,
+                open_prev_annotated_image,
                 open_next_unchecked_image,
                 open_prev_unchecked_image,
                 opendir,
@@ -2492,6 +2520,7 @@ class LabelingWidget(LabelDialog):
                 fill_selected_shapes,
                 edit_outline_dashed,
                 peek_image,
+                hide_annotations,
                 show_texts,
                 show_labels,
                 show_scores,
@@ -3375,6 +3404,9 @@ class LabelingWidget(LabelDialog):
             action.setEnabled(value)
         for action in self.actions.on_load_active:
             action.setEnabled(value)
+        can_navigate = value and self.file_list_widget.count() > 1
+        self.actions.open_next_annotated_image.setEnabled(can_navigate)
+        self.actions.open_prev_annotated_image.setEnabled(can_navigate)
         if not value:
             self.actions.edit_brush_mode.setEnabled(False)
 
@@ -4243,6 +4275,9 @@ class LabelingWidget(LabelDialog):
 
     def _file_item_annotation_checked(self, item):
         return item.data(Qt.ItemDataRole.UserRole) is True
+
+    def _file_item_has_annotation(self, item):
+        return item.checkState() == Qt.CheckState.Checked
 
     def _label_file_for_image(self, filename):
         label_file = osp.splitext(filename)[0] + LabelFile.suffix
@@ -6212,6 +6247,9 @@ class LabelingWidget(LabelDialog):
             return
 
         shapes = getattr(self.canvas, "shapes", [])
+        if self.canvas.annotations_hidden:
+            self.navigator_dialog.set_shapes([], {})
+            return
         canvas_visible = getattr(self.canvas, "visible", {})
         h_shape = getattr(self.canvas, "h_shape", None)
         for shape in shapes:
@@ -7766,71 +7804,60 @@ class LabelingWidget(LabelDialog):
     def load_recent_dir(self, dirpath):
         self.import_image_folder(dirpath)
 
-    def _unchecked_target_index(self, direction, origin):
+    def _matching_target_index(self, direction, origin, matches):
         if direction > 0:
-            indexes = range(origin + 1, len(self.image_list))
+            indexes = range(origin + 1, self.file_list_widget.count())
         else:
             indexes = range(origin - 1, -1, -1)
         for index in indexes:
             item = self.file_list_widget.item(index)
             if item is None:
                 continue
-            if not self._file_item_annotation_checked(item):
+            if matches(item):
                 return index
         return None
 
-    def _open_unchecked_image(self, direction):
-        """Open the next or previous unchecked frame.
+    def _open_matching_image(self, direction, matches):
+        """Open the next or previous frame that matches a file-list predicate.
 
         During a loop the search starts at the preview frame, not the
-        anchor ``filename``. There is nothing to open when no unchecked
-        frame remains, so the loop stays where it is. Leaving a loop
-        suppresses ``keep_prev`` for that one load.
+        anchor ``filename``. Leaving a loop suppresses ``keep_prev`` for
+        that one load.
         """
 
         in_playback = (
             self._playback_mode is not None
             and not self._playback_internal_change
         )
+        from_loop = in_playback and self._playback_mode == self.PLAYBACK_LOOP
+        origin = (
+            self._playback_display_index
+            if from_loop
+            else self.fn_to_index.get(str(self.filename))
+        )
+        if not isinstance(origin, int):
+            return
+        target = self._matching_target_index(direction, origin, matches)
+        if target is None:
+            return
         if in_playback:
-            from_loop = self._playback_mode == self.PLAYBACK_LOOP
-            if from_loop:
-                origin = self._playback_display_index
-            else:
-                origin = self.fn_to_index.get(str(self.filename))
-            if not isinstance(origin, int):
-                return
-            target = self._unchecked_target_index(direction, origin)
-            if target is None:
-                return
             if not self._accept_playback_navigation():
                 return
             if self._playback_mode is not None:
                 self._stop_playback()
             self._load_playback_frame(target, for_sequence=from_loop)
-            return
-
-        if (
-            not self.may_continue()
-            or len(self.image_list) <= 0
-            or self.filename is None
-        ):
-            return
-        origin = self.fn_to_index.get(str(self.filename))
-        if not isinstance(origin, int):
-            return
-        target = self._unchecked_target_index(direction, origin)
-        if target is None:
-            return
-        filename = self.image_list[target]
-        if filename:
-            self.load_file(filename)
+        elif self.may_continue():
+            self.load_file(self.file_list_widget.item(target).text())
 
     def open_prev_unchecked_image(self):
-        self._open_unchecked_image(-1)
+        self._open_matching_image(
+            -1, lambda item: not self._file_item_annotation_checked(item)
+        )
 
     def open_next_unchecked_image(self, _value=False):
-        self._open_unchecked_image(1)
+        self._open_matching_image(
+            1, lambda item: not self._file_item_annotation_checked(item)
+        )
 
     def open_prev_image(self, _value=False):
         # Keyboard prev/next share the playback-bar baseline. Stopping
@@ -8274,6 +8301,13 @@ class LabelingWidget(LabelDialog):
             and self.navigator_dialog.isVisible()
         ):
             self.update_navigator_shapes()
+
+    def set_annotations_hidden(self, hidden):
+        self.canvas.set_annotations_hidden(hidden)
+        self.actions.hide_annotations.setChecked(
+            self.canvas.annotations_hidden
+        )
+        self.update_navigator_shapes()
 
     def remove_selected_point(self):
         self.canvas.remove_selected_point()
